@@ -7,6 +7,7 @@ import {
   localDate,
   startOfDayInTimeZone,
 } from '../study/day.js';
+import { studiedDeck } from '../study/deck-scope.js';
 import type {
   ForecastDto,
   ForecastQueryDto,
@@ -33,7 +34,7 @@ export class StatsService {
     const today = localDate(now, timezone);
     const since30d = new Date(now.getTime() - 30 * 86_400_000);
 
-    const [cards, totalReviews, reviewsToday, accuracy, studyDays] =
+    const [cards, totalCards, totalReviews, reviewsToday, accuracy, studyDays] =
       await Promise.all([
         this.prisma.$queryRaw<
           { studied: bigint; learning: bigint; mature: bigint; due: bigint }[]
@@ -44,6 +45,8 @@ export class StatsService {
           COUNT(*) FILTER (WHERE state = 'REVIEW' AND "scheduledDays" >= ${MATURE_INTERVAL_DAYS}) AS mature,
           COUNT(*) FILTER (WHERE state <> 'NEW' AND due <= ${now}) AS due
         FROM "CardProgress" WHERE "userId" = ${user.id}::uuid`,
+        // Same scope as GET /study/summary.
+        this.prisma.card.count({ where: { deck: studiedDeck(user.id) } }),
         this.prisma.reviewLog.count({ where: { userId: user.id } }),
         this.prisma.reviewLog.count({
           where: {
@@ -70,6 +73,7 @@ export class StatsService {
     const [counts] = cards;
 
     return {
+      totalCards,
       studiedCards: Number(counts.studied),
       learningCards: Number(counts.learning),
       matureCards: Number(counts.mature),
