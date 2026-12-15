@@ -40,7 +40,7 @@
 | 0 | Danh sách email được đăng nhập (`AUTH_ALLOWED_EMAILS`) |
 | 1a | `totalCards` trong `/stats/overview` |
 | 1b | Phiên học lưu DB, coin, chế độ `MIXED`, lịch sử luyện tập |
-| 2 | Lộ trình và script seed (nội dung tự soạn); AI tạo từ (có giới hạn lượt mỗi ngày) |
+| 2 | Lộ trình và script seed (nội dung tự soạn); danh sách từ qua mọi bộ và ghi chú của thẻ; AI tạo từ (có giới hạn lượt mỗi ngày) |
 | 3 | Thư mục, `/public/decks`, upvote |
 | 4 | Thêm nội dung lộ trình (thêm file seed, không sửa code) |
 | 5 | Không có việc backend (giao diện sáng/tối) |
@@ -165,6 +165,7 @@ model Card {
   partOfSpeech String?
   example     String?
   exampleTrans String?
+  note         String?                      // ghi chú tự do, tối đa 500 ký tự
   imageUrl    String?
   audioUrl    String?
   position    Int
@@ -392,6 +393,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/decks/:id` | Chi tiết deck + tiến độ của tôi |
 | PATCH / DELETE | `/decks/:id` | Sửa / xoá (chỉ chủ sở hữu) |
 | POST | `/decks/:id/clone` | Clone deck hệ thống/public sang deck của tôi |
+| GET | `/cards?q=&status=&deckId=&page=&pageSize=` | Từ của mọi deck, mới nhất trước, có tìm kiếm và lọc |
 | GET | `/decks/:id/cards` | Danh sách thẻ |
 | POST | `/decks/:id/cards` | Thêm thẻ (một hoặc nhiều) |
 | POST | `/decks/:id/cards/import` | Import CSV / dán văn bản "term - definition" |
@@ -402,9 +404,11 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - **Clone:** tạo deck mới `PRIVATE`, `source = USER` của người gọi, copy toàn bộ thẻ theo thứ tự; sửa bản copy không ảnh hưởng bản gốc.
 - **Giới hạn:** 5.000 thẻ/deck (422 `DECK_CARD_LIMIT`), 500 thẻ/lần thêm, 2.000 dòng/lần import (422 `IMPORT_TOO_LARGE`), nội dung import ≤ 1 triệu ký tự (body JSON tối đa 4MB).
 - **Thêm thẻ** luôn nối vào cuối deck; `Deck.cardCount` cập nhật trong cùng transaction, khoá dòng deck để các request đồng thời không trùng `position` hay vượt giới hạn.
-- **Import** nhận JSON `{ content, delimiter?, hasHeader?, dryRun? }` (frontend đọc file rồi gửi text). Hỗ trợ TSV (Quizlet/Excel), CSV có dấu ngoặc kép, dấu `;`, và dòng `term - definition`; tự nhận dạng nếu `delimiter = auto`. Không có header thì cột theo thứ tự `term, definition, phonetic, partOfSpeech, example, exampleTrans`; có header thì nhận cả tên tiếng Anh lẫn tiếng Việt (`từ`, `nghĩa`, `phiên âm`, …). Dòng lỗi được bỏ qua và trả về kèm số dòng; `dryRun = true` chỉ trả bản xem trước. CSV hỏng (ngoặc kép không đóng) → 400 `IMPORT_PARSE_ERROR`.
+- **Import** nhận JSON `{ content, delimiter?, hasHeader?, dryRun? }` (frontend đọc file rồi gửi text). Hỗ trợ TSV (Quizlet/Excel), CSV có dấu ngoặc kép, dấu `;`, và dòng `term - definition`; tự nhận dạng nếu `delimiter = auto`. Không có header thì cột theo thứ tự `term, definition, phonetic, partOfSpeech, example, exampleTrans, note`; có header thì nhận cả tên tiếng Anh lẫn tiếng Việt (`từ`, `nghĩa`, `phiên âm`, …). Dòng lỗi được bỏ qua và trả về kèm số dòng; `dryRun = true` chỉ trả bản xem trước. CSV hỏng (ngoặc kép không đóng) → 400 `IMPORT_PARSE_ERROR`.
 - **Danh sách thẻ** (`GET /decks/:id/cards`) kèm `progress` của **chính người gọi** cho từng thẻ (`state`, `due`, `lastReview`, `reps`, `lapses`), `null` nếu chưa học. Các endpoint thêm/sửa thẻ vẫn trả `CardDto` không có `progress`.
-- **Sửa thẻ:** gửi chuỗi rỗng cho trường tuỳ chọn (`phonetic`, `example`, …) để xoá trường đó.
+- **Sửa thẻ:** gửi chuỗi rỗng cho trường tuỳ chọn (`phonetic`, `example`, `note`, …) để xoá trường đó.
+- **Từ của mọi deck** (`GET /cards`): cùng phạm vi với `GET /stats/overview`, tức deck của mình và deck đọc được đã học ít nhất một thẻ. `deckId` chỉ lọc trong phạm vi đó, nên deck đọc được mà chưa học cho danh sách rỗng; deck không đọc được → 404 `DECK_NOT_FOUND`. `q` tìm trong từ và nghĩa, không phân biệt hoa thường. `status`: `mastered` (như `matureCards`), `unmastered` (còn lại, gồm cả từ chưa học), `due`, `new`. `total` tính sau khi lọc; `counts` tính trên toàn phạm vi.
+- **Ghi chú** (`note`) là của thẻ, không phải của từng người: ai đọc được deck cũng thấy, và sao chép deck thì chép theo.
 
 ### Catalog / Lộ trình
 | Method | Path | Mô tả |

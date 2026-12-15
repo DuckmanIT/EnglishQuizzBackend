@@ -17,16 +17,22 @@ import {
   DecksService,
   MAX_CARDS_PER_DECK,
 } from '../decks/decks.service.js';
-import type { Card } from '../generated/prisma/client.js';
+import type { Card, CardProgress, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MATURE_INTERVAL_DAYS } from '../stats/stats.service.js';
+import { studiedDeck } from '../study/deck-scope.js';
 import { CardImportParseError, parseCardImport } from './card-import.js';
 import type {
   CardDto,
   CardInputDto,
   CardListDto,
+  CardProgressDto,
   ImportCardsDto,
   ImportResultDto,
+  ListWordsQueryDto,
   UpdateCardDto,
+  WordListDto,
+  WordStatus,
 } from './dto/card.dto.js';
 
 export const MAX_IMPORT_ROWS = 2000;
@@ -36,6 +42,7 @@ const OPTIONAL_FIELDS = [
   'partOfSpeech',
   'example',
   'exampleTrans',
+  'note',
   'imageUrl',
   'audioUrl',
 ] as const;
@@ -86,6 +93,53 @@ export class CardsService {
       page: query.page,
       pageSize: query.pageSize,
       total,
+    };
+  }
+
+  /** Words across every deck in the same scope as GET /stats/overview. */
+  async listWords(
+    user: AuthUser,
+    query: ListWordsQueryDto,
+  ): Promise<WordListDto> {
+    if (query.deckId) await this.decks.findReadable(user, query.deckId);
+
+    const scope: Prisma.CardWhereInput = { deck: studiedDeck(user.id) };
+    const where: Prisma.CardWhereInput = {
+      AND: [
+        scope,
+        query.deckId ? { deckId: query.deckId } : {},
+        query.q ? matchesText(query.q) : {},
+        statusWhere(user.id, query.status),
+      ],
+    };
+    const [cards, total, inScope, mastered] = await this.prisma.$transaction([
+      this.prisma.card.findMany({
+        where,
+        include: { deck: true, progress: { where: { userId: user.id } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        ...paginationArgs(query),
+      }),
+      this.prisma.card.count({ where }),
+      this.prisma.card.count({ where: scope }),
+      this.prisma.card.count({
+        where: { AND: [scope, statusWhere(user.id, 'mastered')] },
+      }),
+    ]);
+
+    return {
+      items: cards.map(({ deck, progress: [progress], ...card }) => ({
+        ...toCardDto(card),
+        progress: progress ? toProgressDto(progress) : null,
+        deckTitle: deck.title,
+        isOwner: canEdit(user, deck),
+        isMastered:
+          progress?.state === 'REVIEW' &&
+          progress.scheduledDays >= MATURE_INTERVAL_DAYS,
+      })),
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+      counts: { total: inScope, mastered },
     };
   }
 
@@ -228,6 +282,49 @@ export class CardsService {
   }
 }
 
+function matchesText(text: string): Prisma.CardWhereInput {
+  // Prisma passes the text to ILIKE as is, so % and _ would act as wildcards.
+  const contains = text.normalize('NFC').replace(/[\\%_]/g, '\\$&');
+  return {
+    OR: [
+      { term: { contains, mode: 'insensitive' } },
+      { definition: { contains, mode: 'insensitive' } },
+    ],
+  };
+}
+
+function statusWhere(
+  userId: string,
+  status: WordStatus,
+): Prisma.CardWhereInput {
+  const mastered: Prisma.CardProgressWhereInput = {
+    userId,
+    state: 'REVIEW',
+    scheduledDays: { gte: MATURE_INTERVAL_DAYS },
+  };
+  const studied: Prisma.CardProgressWhereInput = {
+    userId,
+    state: { not: 'NEW' },
+  };
+  switch (status) {
+    case 'all':
+      return {};
+    case 'mastered':
+      return { progress: { some: mastered } };
+    case 'unmastered':
+      return { progress: { none: mastered } };
+    case 'due':
+      return { progress: { some: { ...studied, due: { lte: new Date() } } } };
+    case 'new':
+      return { progress: { none: studied } };
+  }
+}
+
+function toProgressDto(progress: CardProgress): CardProgressDto {
+  const { state, due, lastReview, reps, lapses } = progress;
+  return { state, due, lastReview, reps, lapses };
+}
+
 /** An empty optional field means "clear it". */
 function emptyToNull<T extends Partial<CardInputDto>>(input: T): T {
   const output = { ...input };
@@ -247,6 +344,7 @@ export function toCardDto(card: Card): CardDto {
     partOfSpeech: card.partOfSpeech,
     example: card.example,
     exampleTrans: card.exampleTrans,
+    note: card.note,
     imageUrl: card.imageUrl,
     audioUrl: card.audioUrl,
     position: card.position,

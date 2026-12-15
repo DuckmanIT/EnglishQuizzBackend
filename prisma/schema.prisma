@@ -196,6 +196,7 @@ model Card {
   partOfSpeech String?
   example      String?
   exampleTrans String?
+  note         String? // the owner's free-text note
   imageUrl     String?
   audioUrl     String?
   position     Int

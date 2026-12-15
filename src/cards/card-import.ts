@@ -9,6 +9,7 @@ export interface CardDraft {
   partOfSpeech?: string;
   example?: string;
   exampleTrans?: string;
+  note?: string;
 }
 
 export interface ImportRowError {
@@ -34,6 +35,7 @@ const POSITIONAL: Field[] = [
   'partOfSpeech',
   'example',
   'exampleTrans',
+  'note',
 ];
 
 export const FIELD_MAX_LENGTH: Record<Field, number> = {
@@ -43,6 +45,7 @@ export const FIELD_MAX_LENGTH: Record<Field, number> = {
   partOfSpeech: 50,
   example: 500,
   exampleTrans: 500,
+  note: 500,
 };
 
 const HEADER_ALIASES: Record<string, Field> = {
@@ -67,6 +70,9 @@ const HEADER_ALIASES: Record<string, Field> = {
   exampletrans: 'exampleTrans',
   exampletranslation: 'exampleTrans',
   'dịch ví dụ': 'exampleTrans',
+  note: 'note',
+  notes: 'note',
+  'ghi chú': 'note',
 };
 
 // " - " or " – " between term and definition, e.g. "apple - quả táo".
