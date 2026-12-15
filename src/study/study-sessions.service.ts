@@ -1,0 +1,147 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { AuthUser } from '../auth/auth-user.js';
+import { canRead } from '../decks/decks.service.js';
+import type { Prisma, StudySession } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type {
+  CompleteSessionDto,
+  SessionHistoryDto,
+  SessionHistoryQueryDto,
+} from './dto/study.dto.js';
+import { sessionReward } from './session-rules.js';
+
+/** Finished sessions: the coin reward and the practice history. */
+@Injectable()
+export class StudySessionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Pays out a fully answered session. Safe to repeat: later calls return the stored result. */
+  async complete(user: AuthUser, id: string): Promise<CompleteSessionDto> {
+    return this.prisma.$transaction(async (tx) => {
+      // Claiming the row first makes a concurrent call wait here, then see count 0.
+      // If the session turns out to be incomplete, the rollback releases the claim.
+      const { count } = await tx.studySession.updateMany({
+        where: { id, userId: user.id, completedAt: null },
+        data: { completedAt: new Date() },
+      });
+      const session = await tx.studySession.findFirst({
+        where: { id, userId: user.id },
+      });
+      if (!session) throw sessionNotFound();
+      if (count === 0) {
+        const { coinBalance } = await tx.user.findUniqueOrThrow({
+          where: { id: user.id },
+          select: { coinBalance: true },
+        });
+        return toCompleteDto(session, coinBalance);
+      }
+
+      const { totalCount, correctCount } = await this.score(tx, session);
+      const coinsEarned = sessionReward(session.mode, session.cardIds.length);
+      const completed = await tx.studySession.update({
+        where: { id },
+        data: { coinsEarned, totalCount, correctCount },
+      });
+      await tx.coinTransaction.create({
+        data: {
+          userId: user.id,
+          amount: coinsEarned,
+          reason: 'STUDY_SESSION',
+          sessionId: id,
+        },
+      });
+      const { coinBalance } = await tx.user.update({
+        where: { id: user.id },
+        data: { coinBalance: { increment: coinsEarned } },
+        select: { coinBalance: true },
+      });
+      return toCompleteDto(completed, coinBalance);
+    });
+  }
+
+  async history(
+    user: AuthUser,
+    query: SessionHistoryQueryDto,
+  ): Promise<SessionHistoryDto> {
+    const sessions = await this.prisma.studySession.findMany({
+      where: { userId: user.id, completedAt: { not: null } },
+      include: { deck: true },
+      orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+      take: query.limit,
+    });
+    return {
+      items: sessions.map((session) => {
+        // A deck its owner has since made private is treated like a deleted one.
+        const deck =
+          session.deck && canRead(user, session.deck) ? session.deck : null;
+        return {
+          id: session.id,
+          mode: session.mode,
+          deckId: deck?.id ?? null,
+          deckTitle: deck?.title ?? null,
+          ...storedResult(session),
+        };
+      }),
+    };
+  }
+
+  /** Counts the cards that still exist, by the first answer given to each; all must be answered. */
+  private async score(
+    tx: Prisma.TransactionClient,
+    session: StudySession,
+  ): Promise<{ totalCount: number; correctCount: number }> {
+    const cards = await tx.card.findMany({
+      where: { id: { in: session.cardIds } },
+      select: { id: true },
+    });
+    const logs = await tx.reviewLog.findMany({
+      where: { sessionId: session.id },
+      select: { cardId: true, correct: true },
+      orderBy: { reviewedAt: 'asc' },
+    });
+    const firstAnswers = new Map<string, boolean>();
+    for (const { cardId, correct } of logs) {
+      if (!firstAnswers.has(cardId)) firstAnswers.set(cardId, correct);
+    }
+
+    const missing = cards.filter(({ id }) => !firstAnswers.has(id)).length;
+    if (missing > 0) {
+      throw new ConflictException({
+        code: 'STUDY_SESSION_INCOMPLETE',
+        message: `${missing} card(s) of this session have not been answered yet`,
+      });
+    }
+    return {
+      totalCount: cards.length,
+      correctCount: cards.filter(({ id }) => firstAnswers.get(id)).length,
+    };
+  }
+}
+
+export function sessionNotFound() {
+  return new NotFoundException({
+    code: 'STUDY_SESSION_NOT_FOUND',
+    message: 'Study session not found',
+  });
+}
+
+/** The fields written together on completion; the fallbacks only satisfy the nullable columns. */
+function storedResult(session: StudySession) {
+  return {
+    totalCount: session.totalCount ?? 0,
+    correctCount: session.correctCount ?? 0,
+    coinsEarned: session.coinsEarned ?? 0,
+    completedAt: session.completedAt ?? session.createdAt,
+  };
+}
+
+function toCompleteDto(
+  session: StudySession,
+  coinBalance: number,
+): CompleteSessionDto {
+  return { sessionId: session.id, coinBalance, ...storedResult(session) };
+}

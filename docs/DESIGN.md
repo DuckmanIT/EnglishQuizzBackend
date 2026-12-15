@@ -7,7 +7,7 @@
 - **Stack:** NestJS + TypeScript, PostgreSQL + Prisma
 - **AI provider:** chưa chốt — dùng lớp abstraction `AiProvider`, chọn provider sau
 - **Frontend:** repo riêng [DuckmanIT/EnglishQuizz](https://github.com/DuckmanIT/EnglishQuizz) — Next.js (App Router) + TypeScript, chạy ở `http://localhost:3000` khi dev, gọi backend qua `NEXT_PUBLIC_API_BASE_URL`
-- **Trạng thái:** đã chạy production với auth, bộ từ và thẻ, SRS, 5 chế độ học và thống kê. Phần còn lại theo bảng đợt ở mục 1.
+- **Trạng thái:** đã chạy production với auth, bộ từ và thẻ, SRS, 5 chế độ học và thống kê. Coin và chế độ Hỗn hợp có từ đợt 1b. Phần còn lại theo bảng đợt ở mục 1.
 
 ### Hợp đồng với frontend
 
@@ -96,6 +96,8 @@ enum AuthProvider{ GOOGLE APPLE EMAIL }
 enum DeckSource  { USER SYSTEM AI }
 enum Visibility  { PRIVATE UNLISTED PUBLIC }
 enum StudyMode   { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER }
+enum SessionMode { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER MIXED }
+enum CoinReason  { STUDY_SESSION }
 enum CardState   { NEW LEARNING REVIEW RELEARNING }
 enum Rating      { AGAIN HARD GOOD EASY }
 
@@ -109,6 +111,7 @@ model User {
   role          String   @default("user")   // user | admin
   timezone      String   @default("Asia/Ho_Chi_Minh")
   dailyNewLimit Int      @default(20)
+  coinBalance   Int      @default(0)        // luôn bằng tổng CoinTransaction
   createdAt     DateTime @default(now())
   identities    Identity[]
   subscription  Subscription?
@@ -196,8 +199,39 @@ model ReviewLog {              // lịch sử mỗi lần trả lời — phục
   answer     String?                        // câu user gõ (dictation/type)
   durationMs Int?
   reviewedAt DateTime  @default(now())
+  sessionId  String?                        // null nếu trả lời ngoài phiên
   user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session    StudySession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   @@index([userId, reviewedAt])
+  @@index([sessionId])
+}
+
+model StudySession {           // một lượt luyện tập
+  id           String      @id @default(uuid())
+  userId       String
+  deckId       String?                      // null nếu học nhiều deck, hoặc deck đã bị xoá
+  mode         SessionMode
+  cardIds      String[]
+  coinsEarned  Int?                         // 3 số này và completedAt ghi một lần lúc hoàn thành
+  totalCount   Int?
+  correctCount Int?
+  createdAt    DateTime    @default(now())
+  completedAt  DateTime?
+  user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deck         Deck? @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  @@index([userId, createdAt])
+}
+
+model CoinTransaction {        // sổ coin: dương = kiếm, âm = tiêu
+  id        String     @id @default(uuid())
+  userId    String
+  amount    Int
+  reason    CoinReason
+  sessionId String?    @unique              // mỗi phiên chỉ được thưởng một lần
+  createdAt DateTime   @default(now())
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session   StudySession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  @@index([userId, createdAt])
 }
 
 model LearningPath {           // lộ trình dựng sẵn hoặc do AI tạo
@@ -309,6 +343,10 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
   - `MATCH`: hiện các term, `matchChoices` = mọi nghĩa trong phiên, xáo trộn.
   - `TYPE_ANSWER`: hiện nghĩa, gõ term; có `answerLength`.
   - `DICTATION`: nghe rồi gõ term. Không có `audioUrl` thì trả `speakText` để frontend đọc bằng speech synthesis của trình duyệt (không hiển thị).
+  - `MIXED` (giao diện gọi là "Hỗn hợp"): mỗi câu một chế độ. Thẻ mới luân phiên FLIP, MULTIPLE_CHOICE; thẻ đã học luân phiên MULTIPLE_CHOICE, TYPE_ANSWER, DICTATION; không có MATCH. Mỗi câu trả `mode` thật của nó; `ReviewLog.mode` cũng ghi chế độ thật.
+- **Phiên học:** `POST /study/sessions` lưu một `StudySession` và trả `id` (`null` khi không có câu hỏi). Gửi `sessionId` kèm mỗi câu trả lời; client không gửi vẫn được chấm như cũ nhưng không có coin. Lỗi: 404 `STUDY_SESSION_NOT_FOUND`, 400 `STUDY_SESSION_MISMATCH` (thẻ ngoài phiên, hoặc sai chế độ), 409 `STUDY_SESSION_COMPLETED`.
+- **Hoàn thành và coin:** `POST /study/sessions/:id/complete` yêu cầu mọi thẻ còn tồn tại trong phiên đã được trả lời (thiếu → 409 `STUDY_SESSION_INCOMPLETE`). Điểm tính theo câu trả lời đầu tiên của mỗi thẻ; trả lời sai vẫn được coin. Mức thưởng: FLIP 5, MULTIPLE_CHOICE 10, MATCH 10, TYPE_ANSWER 10, DICTATION 15, MIXED 20; phiên có n < 5 thẻ được `ceil(mức × n / 5)`. Đánh dấu hoàn thành, ghi sổ và cộng số dư nằm trong một transaction; gọi lại hay gọi đồng thời chỉ cộng một lần và trả đúng kết quả đã lưu.
+- **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó. `deckId` và `deckTitle` là `null` nếu học nhiều deck, deck đã xoá, hoặc chủ deck đã chuyển sang riêng tư.
 - `POST /study/answers` trả `{ correct, rating, expected, distance?, state, due, scheduledDays }`; lỗi `STUDY_RATING_REQUIRED` (FLIP thiếu rating), `STUDY_ANSWER_REQUIRED`, `CARD_NOT_FOUND`.
 
 ---
@@ -336,7 +374,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 ### User
 | Method | Path | Mô tả |
 |---|---|---|
-| GET | `/me` | Thông tin user + gói + quota |
+| GET | `/me` | Thông tin user + gói + quota + `coinBalance` |
 | PATCH | `/me` | Cập nhật tên, ngôn ngữ mẹ đẻ/đang học, giới hạn thẻ mới, timezone |
 | DELETE | `/me` | Xoá tài khoản |
 
@@ -375,7 +413,9 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 |---|---|---|
 | GET | `/study/queue?deckId=&limit=` | Thẻ cần học hôm nay (ôn + mới) |
 | POST | `/study/sessions` | Bắt đầu phiên học `{deckId, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
-| POST | `/study/answers` | Gửi câu trả lời `{cardId, mode, rating? , answer?, durationMs}` → kết quả đúng/sai + lịch ôn mới |
+| GET | `/study/sessions?limit=` | Lịch sử luyện tập: các phiên đã hoàn thành (limit 1–50, mặc định 20) |
+| POST | `/study/sessions/:id/complete` | Hoàn thành phiên, nhận coin |
+| POST | `/study/answers` | Gửi câu trả lời `{cardId, mode, sessionId?, rating? , answer?, durationMs}` → kết quả đúng/sai + lịch ôn mới |
 | GET | `/study/summary` | Số thẻ đến hạn theo từng deck |
 
 ### Stats
