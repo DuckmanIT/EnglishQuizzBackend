@@ -47,11 +47,17 @@ describe('parseCardImport', () => {
 
   it('maps columns by header name, including Vietnamese and aliases, ignoring unknown ones', () => {
     const result = parseCardImport(
-      'Nghĩa,Từ,IPA,Ghi chú\ncon mèo,cat,/kæt/,ignored',
+      'Nghĩa,Từ,IPA,Ghi chú,Nguồn\ncon mèo,cat,/kæt/,thú cưng,ignored',
       { hasHeader: true },
     );
     expect(result.cards).toEqual([
-      { term: 'cat', definition: 'con mèo', phonetic: '/kæt/', line: 2 },
+      {
+        term: 'cat',
+        definition: 'con mèo',
+        phonetic: '/kæt/',
+        note: 'thú cưng',
+        line: 2,
+      },
     ]);
   });
 

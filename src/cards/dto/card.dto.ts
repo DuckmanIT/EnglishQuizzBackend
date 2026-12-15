@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   MaxLength,
   MinLength,
   ValidateNested,
@@ -17,6 +18,7 @@ import {
   FIELD_MAX_LENGTH as MAX,
   type ImportDelimiter,
 } from '../card-import.js';
+import { PaginationQueryDto } from '../../common/pagination.js';
 import { CardState } from '../../generated/prisma/enums.js';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -65,6 +67,16 @@ export class CardInputDto {
   @MaxLength(MAX.exampleTrans)
   exampleTrans?: string;
 
+  @ApiPropertyOptional({
+    maxLength: MAX.note,
+    description: 'Free-text note, visible to everyone who can read the deck',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(MAX.note)
+  note?: string;
+
   @ApiPropertyOptional({ format: 'uri' })
   @IsOptional()
   @IsUrl({ protocols: ['https'], require_protocol: true })
@@ -100,7 +112,7 @@ export class ImportCardsDto {
   @ApiProperty({
     description:
       'File content (CSV/TSV) or pasted text. Columns without a header: term, definition, ' +
-      'phonetic, partOfSpeech, example, exampleTrans.',
+      'phonetic, partOfSpeech, example, exampleTrans, note.',
     maxLength: 1_000_000,
   })
   @IsString()
@@ -155,6 +167,9 @@ export class CardDto {
 
   @ApiProperty({ type: String, nullable: true })
   exampleTrans: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl: string | null;
@@ -217,6 +232,88 @@ export class CardListDto {
   total: number;
 }
 
+export const WORD_STATUSES = [
+  'all',
+  'mastered',
+  'unmastered',
+  'due',
+  'new',
+] as const;
+export type WordStatus = (typeof WORD_STATUSES)[number];
+
+export class ListWordsQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({
+    maxLength: 100,
+    description: 'Text to find in the term or the definition, any case',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(100)
+  q?: string;
+
+  @ApiPropertyOptional({
+    enum: WORD_STATUSES,
+    enumName: 'WordStatus',
+    default: 'all',
+    description:
+      'mastered: same as matureCards in /stats/overview; unmastered: all the others, never studied ones included; ' +
+      'due: ready for review; new: never studied',
+  })
+  @IsOptional()
+  @IsIn(WORD_STATUSES)
+  status: WordStatus = 'all';
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  deckId?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 50 })
+  override pageSize: number = 50;
+}
+
+export class WordDto extends CardListItemDto {
+  @ApiProperty()
+  deckTitle: string;
+
+  @ApiProperty({ description: 'Whether the caller may edit the card' })
+  isOwner: boolean;
+
+  @ApiProperty({
+    description: 'Well known: same rule as matureCards in /stats/overview',
+  })
+  isMastered: boolean;
+}
+
+export class WordCountsDto {
+  @ApiProperty()
+  total: number;
+
+  @ApiProperty()
+  mastered: number;
+}
+
+export class WordListDto {
+  @ApiProperty({ type: [WordDto] })
+  items: WordDto[];
+
+  @ApiProperty()
+  page: number;
+
+  @ApiProperty()
+  pageSize: number;
+
+  @ApiProperty({ description: 'Words matching the filters' })
+  total: number;
+
+  @ApiProperty({
+    type: WordCountsDto,
+    description: 'Over all the words in scope, whatever the filters',
+  })
+  counts: WordCountsDto;
+}
+
 export class ImportCardDraftDto {
   @ApiProperty({ description: 'Line in the input the card came from' })
   line: number;
@@ -238,6 +335,9 @@ export class ImportCardDraftDto {
 
   @ApiPropertyOptional()
   exampleTrans?: string;
+
+  @ApiPropertyOptional()
+  note?: string;
 }
 
 export class ImportRowErrorDto {

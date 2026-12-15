@@ -31,7 +31,9 @@ import {
   CreateCardsDto,
   ImportCardsDto,
   ImportResultDto,
+  ListWordsQueryDto,
   UpdateCardDto,
+  WordListDto,
 } from './dto/card.dto.js';
 
 @ApiTags('cards')
@@ -39,6 +41,20 @@ import {
 @Controller()
 export class CardsController {
   constructor(private readonly cards: CardsService) {}
+
+  @Get('cards')
+  @ApiOkResponse({
+    type: WordListDto,
+    description:
+      'Words across decks, newest first. Scope as in /stats/overview: my decks, plus readable decks I have studied',
+  })
+  @ApiNotFoundResponse({ description: 'DECK_NOT_FOUND' })
+  listWords(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ListWordsQueryDto,
+  ): Promise<WordListDto> {
+    return this.cards.listWords(user, query);
+  }
 
   @Get('decks/:deckId/cards')
   @ApiOkResponse({ type: CardListDto })

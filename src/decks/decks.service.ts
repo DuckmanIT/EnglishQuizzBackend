@@ -122,6 +122,7 @@ export class DecksService {
           partOfSpeech: card.partOfSpeech,
           example: card.example,
           exampleTrans: card.exampleTrans,
+          note: card.note,
           imageUrl: card.imageUrl,
           audioUrl: card.audioUrl,
           position: index,
