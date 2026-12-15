@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiCookieAuth,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiOkResponse,
   ApiTags,
@@ -41,6 +42,10 @@ export class AuthController {
   })
   @ApiUnauthorizedResponse({
     description: 'AUTH_INVALID_GOOGLE_TOKEN | AUTH_EMAIL_NOT_VERIFIED',
+  })
+  @ApiForbiddenResponse({
+    description:
+      'AUTH_EMAIL_NOT_ALLOWED: this server only lets listed emails sign in',
   })
   async google(
     @Body() dto: GoogleLoginDto,

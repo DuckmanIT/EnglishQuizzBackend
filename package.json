@@ -1,7 +1,7 @@
 {
   "name": "englishquizz-backend",
   "version": "0.0.1",
-  "description": "Backend API for EnglishQuizz, a vocabulary-learning app (openquiz.ai clone)",
+  "description": "Backend API for EnglishQuizz, a private vocabulary-learning app modelled on luyentu.com",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",

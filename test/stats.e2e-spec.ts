@@ -97,6 +97,7 @@ describe('Stats (e2e)', () => {
     it('is empty for a new user', async () => {
       const res = await get('/overview').expect(200);
       expect(res.body).toEqual({
+        totalCards: 6, // the deck from beforeEach, never studied
         studiedCards: 0,
         learningCards: 0,
         matureCards: 0,
@@ -148,6 +149,61 @@ describe('Stats (e2e)', () => {
       // Last 30 days: 4 correct out of 9 (the 40-day-old one excluded).
       expect(res.body.accuracy30d).toBeCloseTo(4 / 9, 3);
       expect(res.body.reviewsToday).toBe(3);
+    });
+  });
+
+  describe('GET /stats/overview totalCards', () => {
+    const deckOf = (
+      ownerId: string | null,
+      count: number,
+      extra: { visibility?: 'PUBLIC'; source?: 'SYSTEM' } = {},
+    ) =>
+      t.prisma.deck.create({
+        data: {
+          ownerId,
+          title: 'Other',
+          frontLang: 'en',
+          backLang: 'vi',
+          ...extra,
+          cards: {
+            create: Array.from({ length: count }, (_, i) => ({
+              term: `t${i}`,
+              definition: `x${i}`,
+              position: i,
+            })),
+          },
+        },
+        include: { cards: true },
+      });
+    const due = new Date(Date.now() + DAY);
+
+    it('counts my decks plus readable decks I started, whole decks at a time', async () => {
+      const publicStarted = await deckOf(bob.userId, 4, {
+        visibility: 'PUBLIC',
+      });
+      const systemStarted = await deckOf(null, 3, { source: 'SYSTEM' });
+      await deckOf(bob.userId, 5, { visibility: 'PUBLIC' }); // never started
+      await deckOf(null, 7, { source: 'SYSTEM' }); // never started
+      await progress(publicStarted.cards[0].id, { due });
+      await progress(systemStarted.cards[0].id, { due });
+
+      const res = await get('/overview').expect(200);
+      expect(res.body.totalCards).toBe(6 + 4 + 3);
+      expect(res.body.studiedCards).toBe(2);
+    });
+
+    it("leaves out other users' private decks, even one I studied before it became private", async () => {
+      const nowPrivate = await deckOf(bob.userId, 4);
+      await progress(nowPrivate.cards[0].id, { due });
+      await deckOf(bob.userId, 5);
+
+      const res = await get('/overview').expect(200);
+      expect(res.body.totalCards).toBe(6);
+    });
+
+    it('is 0 for a user without decks', async () => {
+      const res = await get('/overview', bob.auth).expect(200);
+      expect(res.body.totalCards).toBe(0);
     });
   });
 

@@ -29,6 +29,20 @@ const envSchema = z.object({
     .transform((value) => value || undefined),
   // Optional so the app boots without it; POST /auth/google answers 503 until it is set.
   GOOGLE_CLIENT_ID: z.string().default(''),
+  // Comma-separated emails allowed to sign in, case-insensitive. Empty = anyone with a verified Google email.
+  AUTH_ALLOWED_EMAILS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value.trim()
+        ? value
+            .split(',')
+            .map((email) => email.trim().toLowerCase())
+            .filter(Boolean)
+        : null,
+    )
+    // A value such as "," must stop the boot rather than silently open sign-in to everyone.
+    .pipe(z.array(z.email()).min(1).nullable()),
 });
 
 export type Env = z.infer<typeof envSchema>;
