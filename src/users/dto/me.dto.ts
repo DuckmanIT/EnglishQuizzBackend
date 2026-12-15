@@ -32,6 +32,22 @@ export class MeDto {
   @ApiProperty({ example: 135, description: 'Coins earned minus coins spent' })
   coinBalance: number;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'avatar-kite',
+    description: 'Equipped shop avatar; show it instead of avatarUrl',
+  })
+  avatarId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'bg-rain',
+    description: 'Equipped shop background',
+  })
+  backgroundId: string | null;
+
   @ApiProperty({ enum: Plan, enumName: 'Plan' })
   plan: Plan;
 

@@ -93,7 +93,7 @@ enum DeckSource  { USER SYSTEM AI }
 enum Visibility  { PRIVATE UNLISTED PUBLIC }
 enum StudyMode   { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER RHYTHM_TYPE QUICK_CHOICE WORD_BUILD TRANSLATE PRONUNCIATION }
 enum SessionMode { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER MIXED RHYTHM_TYPE QUICK_CHOICE WORD_BUILD TRANSLATE PRONUNCIATION }
-enum CoinReason  { STUDY_SESSION }
+enum CoinReason  { STUDY_SESSION SHOP_PURCHASE }
 enum CardState   { NEW LEARNING REVIEW RELEARNING }
 enum Rating      { AGAIN HARD GOOD EASY }
 
@@ -107,7 +107,9 @@ model User {
   role          String   @default("user")   // user | admin
   timezone      String   @default("Asia/Ho_Chi_Minh")
   dailyNewLimit Int      @default(20)
-  coinBalance   Int      @default(0)        // luôn bằng tổng CoinTransaction
+  coinBalance   Int      @default(0)        // luôn bằng tổng CoinTransaction, database chặn số âm
+  avatarId      String?                     // vật phẩm đang dùng, id trong src/shop/catalogue.ts
+  backgroundId  String?
   createdAt     DateTime @default(now())
   identities    Identity[]
   subscription  Subscription?
@@ -273,10 +275,22 @@ model CoinTransaction {        // sổ coin: dương = kiếm, âm = tiêu
   amount    Int
   reason    CoinReason
   sessionId String?    @unique              // mỗi phiên chỉ được thưởng một lần
+  purchaseId String?   @unique              // mỗi lượt mua chỉ bị trừ một lần
   createdAt DateTime   @default(now())
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   session   StudySession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
   @@index([userId, createdAt])
+}
+
+model ShopPurchase {           // một lượt mua; đồ miễn phí không có dòng nào
+  id        String   @id @default(uuid())
+  userId    String
+  itemId    String                          // id trong src/shop/catalogue.ts
+  number    Int      @default(1)            // luôn là 1, trừ tấm chắn mua lại: 2, 3…
+  price     Int
+  createdAt DateTime @default(now())        // tấm chắn có hiệu lực từ ngày này
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, itemId, number])
 }
 
 model LearningPath {           // lộ trình dựng sẵn hoặc do AI tạo
@@ -437,6 +451,8 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | DELETE | `/me` | Xoá tài khoản |
 | GET / PATCH | `/me/settings` | Cài đặt luyện tập: âm thanh, giờ mỗi câu, tự chuyển câu (`src/settings/`) |
 
+- **Hồ sơ trong `/me/settings`** (`src/settings/`): ngày thi (`examDate`, `examName`), giọng và tốc độ đọc (`speechVoice`, `speechRate`). `daysUntilExam` chỉ để đọc, đếm từ hôm nay theo múi giờ của user. Gửi chuỗi rỗng cho `examName` hay `speechVoice` cũng là xoá.
+
 ### Decks & Cards
 | Method | Path | Mô tả |
 |---|---|---|
@@ -523,9 +539,24 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/stats/practice?days=` | Kết quả các phiên đã hoàn thành, tổng và theo chế độ |
 
 **Chi tiết đã hiện thực** (`src/stats/`): mọi "ngày" là ngày theo `timezone` trong hồ sơ user; Postgres đổi giờ UTC sang giờ địa phương khi gộp (`AT TIME ZONE`).
-- `overview`: `totalCards` (thẻ trong deck của mình, cộng deck đọc được mà mình đã học ít nhất 1 thẻ; cùng phạm vi với `/study/summary`), `studiedCards`, `learningCards`, `matureCards` (đang ôn, khoảng ôn ≥ 21 ngày — "đã thuộc"), `dueCards`, `totalReviews`, `reviewsToday`, `accuracy30d` (tỉ lệ đúng 30 ngày, `null` nếu chưa ôn), `currentStreak` (chuỗi ngày học liên tiếp tính đến hôm nay, vẫn giữ nếu hôm qua có học), `longestStreak`, `studiedToday`.
+- `overview`: `totalCards` (thẻ trong deck của mình, cộng deck đọc được mà mình đã học ít nhất 1 thẻ; cùng phạm vi với `/study/summary`), `studiedCards`, `learningCards`, `matureCards` (đang ôn, khoảng ôn ≥ 21 ngày — "đã thuộc"), `dueCards`, `totalReviews`, `reviewsToday`, `accuracy30d` (tỉ lệ đúng 30 ngày, `null` nếu chưa ôn), `currentStreak` (chuỗi ngày học liên tiếp tính đến hôm nay, vẫn giữ nếu hôm qua có học), `longestStreak`, `shieldedDays` (ngày được tấm chắn bù trong 14 ngày gần nhất), `studiedToday`.
 - `heatmap?from=&to=` (YYYY-MM-DD, mặc định 365 ngày đến hôm nay, tối đa 400 ngày, sai → 400 `STATS_INVALID_RANGE`): chỉ trả các ngày có lượt ôn.
 - `forecast?days=` (1–365, mặc định 30): mỗi ngày một phần tử từ hôm nay; thẻ quá hạn cộng vào hôm nay; bỏ qua thẻ thuộc deck riêng tư của người khác.
+
+### Cửa hàng & Xếp hạng
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/shop` | Số coin, danh mục kèm `isOwned` và `isEquipped`, tấm chắn đang có hiệu lực |
+| POST | `/shop/items/:id/purchase` | Mua bằng coin, trả về như `GET /shop` |
+| PUT | `/me/equipment` | Đổi ảnh đại diện, hình nền; `null` để tháo |
+| GET | `/leaderboard?metric=sessions\|streak&period=week\|all` | Bảng xếp hạng |
+
+**Chi tiết đã hiện thực** (`src/shop/`, `src/leaderboard/`, `src/stats/study-calendar.service.ts`):
+- **Danh mục** nằm trong `src/shop/catalogue.ts`, không có trong database. Thêm vật phẩm là thêm một dòng và một hình ở frontend. Không đổi hay xoá `id` đã bán. Giá 0 thì ai cũng có sẵn.
+- **Mua** nằm trong một transaction và khoá dòng `User`, nên mỗi người chỉ có một lượt mua chạy tại một thời điểm: gửi đồng thời chỉ trừ coin một lần. Ràng buộc duy nhất trên `ShopPurchase` và `CHECK ("coinBalance" >= 0)` là lớp chặn cuối.
+- **Tấm chắn chuỗi ngày** có hiệu lực 14 ngày kể từ ngày mua, bù ngày đầu tiên không học trong khoảng đó. Ngày được bù giữ chuỗi nhưng không cộng vào độ dài. Chỉ lưu lượt mua; ngày được bù luôn tính lại từ các ngày đã học theo múi giờ hiện tại của user, nên `/stats/overview`, `/shop` và bảng xếp hạng luôn khớp nhau.
+- **Xếp hạng:** `sessions` đếm phiên đã hoàn thành từ 5 câu, tuần bắt đầu 0 giờ thứ Hai theo múi giờ người gọi. `streak` dùng ngày học theo múi giờ của từng người, để khớp với thống kê của chính họ. Bằng giá trị thì bằng hạng. Tối đa 50 dòng, người gọi luôn có mặt.
+- Lỗi: 404 `SHOP_ITEM_NOT_FOUND`, 409 `SHOP_ALREADY_OWNED`, 409 `SHOP_NOT_ENOUGH_COINS`, 400 `SHOP_WRONG_SLOT`, 403 `SHOP_NOT_OWNED`.
 
 ### AI tạo từ
 | Method | Path | Mô tả |
