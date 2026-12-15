@@ -91,8 +91,8 @@ enum Plan        { FREE PREMIUM }
 enum AuthProvider{ GOOGLE APPLE EMAIL }
 enum DeckSource  { USER SYSTEM AI }
 enum Visibility  { PRIVATE UNLISTED PUBLIC }
-enum StudyMode   { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER }
-enum SessionMode { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER MIXED }
+enum StudyMode   { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER RHYTHM_TYPE QUICK_CHOICE WORD_BUILD TRANSLATE PRONUNCIATION }
+enum SessionMode { FLIP MULTIPLE_CHOICE DICTATION MATCH TYPE_ANSWER MIXED RHYTHM_TYPE QUICK_CHOICE WORD_BUILD TRANSLATE PRONUNCIATION }
 enum CoinReason  { STUDY_SESSION SHOP_PURCHASE }
 enum CardState   { NEW LEARNING REVIEW RELEARNING }
 enum Rating      { AGAIN HARD GOOD EASY }
@@ -260,6 +260,7 @@ model StudySession {           // một lượt luyện tập
   totalCount   Int?
   correctCount Int?
   coinsCapped  Boolean     @default(false)  // coin bị giảm vì chạm mức luyện tự do trong ngày
+  score        Int?                         // chỉ ba game có điểm; điểm từng câu ở ReviewLog.points
   createdAt    DateTime    @default(now())
   completedAt  DateTime?
   user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -411,6 +412,12 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
 - **Luyện tự do** (`isPractice`): `pool: "ALL"` lấy mọi từ trong phạm vi (đến hạn, rồi đã học theo thứ tự ngẫu nhiên, rồi chưa học, không theo giới hạn từ mới mỗi ngày); `replayOf` làm lại các từ của một phiên cũ. Từ đã học mà chưa tới hạn giữ nguyên lịch ôn (`rescheduled: false`) vì ôn sớm theo ý thích không phản ánh trí nhớ; câu trả lời vẫn ghi `ReviewLog`. Các phiên này cho tối đa 100 coin mỗi ngày địa phương (`PRACTICE_DAILY_COINS`), khoá dòng `User` khi tính nên hoàn thành đồng thời không vượt mức.
 - **Gợi ý** (`src/study/hints.ts`): `TYPE_ANSWER`, `DICTATION` có `pattern` và `maxHints`. `POST /study/hints` mở thêm một chữ, tối đa 3 lần, đếm ở server trong `StudyHint`. Đúng sau khi dùng gợi ý thì rating cao nhất là HARD.
 - **6 cấp ghi nhớ** (`src/study/levels.ts`) suy ra từ trạng thái FSRS, không lưu riêng: 1 đang học/học lại; còn lại theo khoảng ôn 1–3, 4–9, 10–20, 21–59, từ 60 ngày. Cấp 5 và 6 cộng lại bằng `matureCards`.
+- **Bài luyện đặc biệt** (luật ở `src/study/session-rules.ts`; tên, hình và cách chơi do frontend quyết). Mặc định `pool: "ALL"`, không nằm trong `MIXED`:
+  - `RHYTHM_TYPE` (thấy từ và gõ lại), `QUICK_CHOICE` (như trắc nghiệm, không có EASY), `WORD_BUILD` (ghép `letters`, phải đúng hết; chỉ từ có 3–20 chữ): ba game có điểm. Mỗi câu đúng 100 điểm, thưởng nhanh tới 50, thưởng chuỗi đúng tới 50; chỉ tính câu trả lời đầu của mỗi từ. Kết thúc sớm được bằng `POST /study/sessions/:id/complete {early: true}`, coin tính theo số từ đã trả lời.
+  - `TRANSLATE`: dịch `exampleTrans` sang câu mẫu `example`, so từng từ. Sai 1 từ (câu từ 5 từ) hoặc 2 từ (từ 12 từ) vẫn đúng, HARD. Câu đúng nghĩa nhưng khác câu mẫu vẫn bị chấm sai.
+  - `PRONUNCIATION`: nhận chữ do trình duyệt nghe được, kèm `alternatives`. Backend không nhận âm thanh.
+  - `RHYTHM_TYPE`, `TRANSLATE`, `PRONUNCIATION` không đo trí nhớ nghĩa nên không đổi lịch của từ đã học, và từ mới được HARD là cao nhất. Từ đến hạn vì vậy vẫn đến hạn, nên các phiên này luôn là luyện tự do để mức 100 coin mỗi ngày có tác dụng.
+  - Coin: RHYTHM_TYPE 10, QUICK_CHOICE 10, WORD_BUILD 15, TRANSLATE 20, PRONUNCIATION 10.
 - **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó. `deckId` và `deckTitle` là `null` nếu học nhiều deck, deck đã xoá, hoặc chủ deck đã chuyển sang riêng tư. Phiên học cả lộ trình có `pathId` và `pathTitle`.
 - `POST /study/answers` trả `{ correct, rating, expected, distance?, state, due, scheduledDays }`; lỗi `STUDY_RATING_REQUIRED` (FLIP thiếu rating), `STUDY_ANSWER_REQUIRED`, `CARD_NOT_FOUND`.
 

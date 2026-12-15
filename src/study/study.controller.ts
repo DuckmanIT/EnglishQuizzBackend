@@ -27,6 +27,7 @@ import {
 import {
   AnswerResultDto,
   CompleteSessionDto,
+  CompleteSessionOptionsDto,
   CreateSessionDto,
   HintDto,
   RequestHintDto,
@@ -127,15 +128,16 @@ export class StudyController {
   @ApiOkResponse({
     type: CompleteSessionDto,
     description:
-      'Awards the coins once every card of the session is answered. Repeating the call returns the same result without paying again.',
+      'Awards the coins once every card of the session is answered (or early, in a game). Repeating the call returns the same result without paying again.',
   })
   @ApiNotFoundResponse({ description: 'STUDY_SESSION_NOT_FOUND' })
   @ApiConflictResponse({ description: 'STUDY_SESSION_INCOMPLETE' })
   completeSession(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() options: CompleteSessionOptionsDto,
   ): Promise<CompleteSessionDto> {
-    return this.sessions.complete(user, id);
+    return this.sessions.complete(user, id, options);
   }
 
   @Post('hints')
@@ -143,7 +145,7 @@ export class StudyController {
   @ApiOkResponse({
     type: HintDto,
     description:
-      'Shows one more letter. A correct answer after a hint is rated HARD at most.',
+      'Shows one more letter, or one more word for TRANSLATE. A correct answer after a hint is rated HARD at most.',
   })
   @ApiBadRequestResponse({ description: 'STUDY_SESSION_MISMATCH' })
   @ApiNotFoundResponse({

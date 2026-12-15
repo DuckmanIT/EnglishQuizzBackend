@@ -1,4 +1,28 @@
-import { letterHint, maxLetterHints } from './hints.js';
+import {
+  letterHint,
+  lettersOf,
+  maxLetterHints,
+  maxWordHints,
+  wordHint,
+} from './hints.js';
+
+describe('word hints', () => {
+  it('reveals words from the start, at most 3 and half the sentence', () => {
+    const sentence = 'The river is very  deep here.';
+    expect(maxWordHints(sentence)).toBe(3);
+    expect(wordHint(sentence, 1)).toBe('The …');
+    expect(wordHint(sentence, 3)).toBe('The river is …');
+    expect(maxWordHints('I like tea.')).toBe(1);
+    expect(maxWordHints('Hello!')).toBe(0);
+  });
+});
+
+describe('lettersOf', () => {
+  it('drops spaces and punctuation', () => {
+    expect(lettersOf("It's Up-to-DATE").join('')).toBe('itsuptodate');
+    expect(lettersOf('Đường')).toEqual(['đ', 'ư', 'ờ', 'n', 'g']);
+  });
+});
 
 describe('letterHint', () => {
   it.each([

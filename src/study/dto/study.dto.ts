@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -76,9 +79,8 @@ export class CreateSessionDto {
   @ApiPropertyOptional({
     enum: STUDY_POOLS,
     enumName: 'StudyPool',
-    default: 'QUEUE',
     description:
-      'QUEUE: due words, then new ones within the daily limit. ALL: free practice on every word in scope: due, then studied (random order), then new ones',
+      'QUEUE: due words, then new ones within the daily limit. ALL: free practice on every word in scope: due, then studied (random order), then new ones. Default: ALL for RHYTHM_TYPE, QUICK_CHOICE, WORD_BUILD, TRANSLATE and PRONUNCIATION, otherwise QUEUE',
   })
   @IsOptional()
   @IsIn(STUDY_POOLS)
@@ -160,12 +162,25 @@ export class SubmitAnswerDto {
   @ApiPropertyOptional({
     maxLength: 1000,
     description:
-      'Required for every mode except FLIP: the chosen option (MULTIPLE_CHOICE, MATCH) or the typed text (TYPE_ANSWER, DICTATION)',
+      'Required for every mode except FLIP: the chosen option (MULTIPLE_CHOICE, MATCH, QUICK_CHOICE), the typed or built text, or what the browser heard (PRONUNCIATION)',
   })
   @IsOptional()
   @IsString()
   @MaxLength(1000)
   answer?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: 5,
+    description:
+      'PRONUNCIATION only: other results of the speech recognizer; one match is enough',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @MaxLength(200, { each: true })
+  alternatives?: string[];
 
   @ApiPropertyOptional({
     minimum: 0,
@@ -275,7 +290,8 @@ export class SessionQuestionDto {
 
   @ApiPropertyOptional({
     type: CardDto,
-    description: 'FLIP only: the full card, to show its back',
+    description:
+      'FLIP: the full card, to show its back. RHYTHM_TYPE: the card, to show the word to type',
   })
   card?: CardDto;
 
@@ -289,7 +305,7 @@ export class SessionQuestionDto {
   @ApiPropertyOptional({
     type: [String],
     description:
-      'MULTIPLE_CHOICE only: shuffled options (definitions); send the chosen one as `answer`',
+      'MULTIPLE_CHOICE / QUICK_CHOICE only: shuffled options (definitions); send the chosen one as `answer`',
   })
   choices?: string[];
 
@@ -302,15 +318,27 @@ export class SessionQuestionDto {
   @ApiPropertyOptional({
     example: '______ _________',
     description:
-      'TYPE_ANSWER / DICTATION only: the expected answer with every letter as "_"',
+      'TYPE_ANSWER / DICTATION / WORD_BUILD only: the expected answer with every letter as "_"',
   })
   pattern?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'WORD_BUILD only: the letters of the answer, shuffled, in lower case, without spaces and punctuation',
+  })
+  letters?: string[];
+
+  @ApiPropertyOptional({
+    description: 'TRANSLATE only: the word to use in the sentence',
+  })
+  keyword?: string;
 
   @ApiPropertyOptional({
     minimum: 0,
     maximum: 3,
     description:
-      'TYPE_ANSWER / DICTATION only: hints available from POST /study/hints',
+      'TYPE_ANSWER / DICTATION / TRANSLATE only: hints available from POST /study/hints',
   })
   maxHints?: number;
 }
@@ -345,6 +373,17 @@ export class StudySessionDto {
   matchChoices?: string[];
 }
 
+export class CompleteSessionOptionsDto {
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'End a RHYTHM_TYPE, QUICK_CHOICE or WORD_BUILD game with the words answered so far; ignored for other modes',
+  })
+  @IsOptional()
+  @IsBoolean()
+  early?: boolean;
+}
+
 export class CompleteSessionDto {
   @ApiProperty({ format: 'uuid' })
   sessionId: string;
@@ -368,9 +407,22 @@ export class CompleteSessionDto {
 
   @ApiProperty({
     example: 20,
-    description: 'Cards of the session that still existed on completion',
+    description:
+      'Cards of the session that still existed on completion; only the answered ones when it ended early',
   })
   totalCount: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'null outside RHYTHM_TYPE, QUICK_CHOICE and WORD_BUILD',
+  })
+  score: number | null;
+
+  @ApiProperty({
+    description: 'Higher than every earlier score of mine in this mode',
+  })
+  isBestScore: boolean;
 
   @ApiProperty({ type: String, format: 'date-time' })
   completedAt: Date;
@@ -425,6 +477,13 @@ export class SessionHistoryItemDto {
   @ApiProperty()
   coinsEarned: number;
 
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'null outside RHYTHM_TYPE, QUICK_CHOICE and WORD_BUILD',
+  })
+  score: number | null;
+
   @ApiProperty({ type: String, format: 'date-time' })
   completedAt: Date;
 }
@@ -449,13 +508,22 @@ export class AnswerResultDto {
   expected: string;
 
   @ApiPropertyOptional({
-    description: 'Typed modes: edit distance to the expected answer',
+    description:
+      'Typed and spoken modes: edit distance to the expected answer, in letters (in words for TRANSLATE)',
   })
   distance?: number;
 
   @ApiProperty({
+    type: Number,
+    nullable: true,
     description:
-      'false: free practice on a word not due yet; state, due and scheduledDays are its unchanged schedule',
+      'Points for this answer in a RHYTHM_TYPE, QUICK_CHOICE or WORD_BUILD session, 0 for a repeated card; otherwise null',
+  })
+  points: number | null;
+
+  @ApiProperty({
+    description:
+      'false: free practice on a word not due yet, or RHYTHM_TYPE, TRANSLATE or PRONUNCIATION on a studied word; state, due and scheduledDays are its unchanged schedule',
   })
   rescheduled: boolean;
 
