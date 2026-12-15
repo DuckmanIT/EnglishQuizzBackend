@@ -5,6 +5,12 @@ import { IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export class OverviewDto {
+  @ApiProperty({
+    description:
+      'Cards in my decks and in readable decks where I studied at least one card (same scope as GET /study/summary)',
+  })
+  totalCards: number;
+
   @ApiProperty({ description: 'Cards studied at least once' })
   studiedCards: number;
 

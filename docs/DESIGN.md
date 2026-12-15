@@ -1,11 +1,13 @@
 # EnglishQuizz Backend — Thiết kế
 
-> Backend cho sản phẩm clone [openquiz.ai](https://openquiz.ai/): ứng dụng học từ vựng ngoại ngữ bằng flashcard, lặp lại ngắt quãng (spaced repetition), luyện chính tả (dictation) và các tính năng AI (sinh flashcard từ ảnh, lộ trình cá nhân hoá, hội thoại với AI).
+> Backend cho ứng dụng học từ vựng dùng riêng trong gia đình (3 người), tham khảo [luyentu.com](https://luyentu.com/): flashcard, lặp lại ngắt quãng (spaced repetition), nhiều chế độ luyện tập, coin, lộ trình học và AI tạo từ.
+>
+> Chỉ làm giống về bố cục, luồng và tính năng. Không dùng logo, hình ảnh, mã nguồn hay bộ từ của luyentu.com, và không gọi API của họ.
 
 - **Stack:** NestJS + TypeScript, PostgreSQL + Prisma
 - **AI provider:** chưa chốt — dùng lớp abstraction `AiProvider`, chọn provider sau
 - **Frontend:** repo riêng [DuckmanIT/EnglishQuizz](https://github.com/DuckmanIT/EnglishQuizz) — Next.js (App Router) + TypeScript, chạy ở `http://localhost:3000` khi dev, gọi backend qua `NEXT_PUBLIC_API_BASE_URL`
-- **Trạng thái:** bản thiết kế, chưa có code
+- **Trạng thái:** đã chạy production với auth, bộ từ và thẻ, SRS, 5 chế độ học và thống kê. Phần còn lại theo bảng đợt ở mục 1.
 
 ### Hợp đồng với frontend
 
@@ -18,27 +20,34 @@
 
 ## 1. Phạm vi tính năng
 
-### Bản tham chiếu (openquiz.ai)
+### Bản tham chiếu (luyentu.com)
 
-| Nhóm | Tính năng | Gói |
-|---|---|---|
-| Flashcard | Tạo bộ thẻ / thẻ thủ công | Free |
-| Ôn tập | Spaced repetition không giới hạn | Free |
-| Ôn tập | Dictation / luyện chính tả không giới hạn | Free |
-| Ôn tập | Các chế độ học cơ bản (lật thẻ, trắc nghiệm, ghép…) | Free |
-| Lộ trình | Lộ trình dựng sẵn (IELTS, TOEIC, Vocabulary in Use, HSK, TOPIK, JLPT…) | Free |
-| AI | Sinh flashcard từ ảnh (thực đơn, tài liệu, biển báo) | Premium |
-| AI | Lộ trình học cá nhân hoá | Premium |
-| AI | Hội thoại với AI theo kịch bản (du lịch, công việc, phỏng vấn) | Premium |
-| Tài khoản | Đăng nhập Google / Apple | — |
-| Thanh toán | Premium tháng 159.000đ / năm 790.000đ | — |
-| Ngôn ngữ | 50+ ngôn ngữ học, giao diện VI/EN | — |
+| Nhóm | Tính năng |
+|---|---|
+| Trang chính | Tổng từ, đã thuộc, tiến độ %, đến hạn; chuỗi ngày học 7 ngày gần nhất; truy cập nhanh; lộ trình |
+| Bộ từ | Tạo, sửa, sao chép, nhập hàng loạt, thư mục, chia sẻ link; tab Cộng đồng có Thịnh hành, Mới nhất và upvote |
+| Luyện tập | Lật thẻ, trắc nghiệm, nối từ, gõ từ, nghe viết, và chế độ tổng hợp; mỗi lượt được coin; lịch sử luyện tập |
+| Ôn tập | Spaced repetition (SRS) với nút Bắt đầu ôn tập |
+| AI | Tạo từ theo chủ đề hoặc đoạn văn |
+| Lộ trình | Lộ trình dựng sẵn theo nhóm (THPT, IELTS, TOEIC…), có % tiến độ |
+| Coin | Cửa hàng ảnh đại diện và hình nền; bảng xếp hạng |
+| Lớp học | Mã vào lớp, giao bài, tiến độ |
 
-### Phân pha
+### Thứ tự làm (chốt 2026-12-15, thay cho cách chia Pha 1/2/3 cũ)
 
-- **MVP (Pha 1):** auth (Google/Apple + JWT), bộ thẻ & thẻ, thư viện bộ thẻ dựng sẵn, spaced repetition, các chế độ học (flip, multiple choice, dictation), thống kê cơ bản.
-- **Pha 2:** subscription + gating Premium, AI sinh flashcard từ ảnh/văn bản, TTS phát âm.
-- **Pha 3:** hội thoại AI, lộ trình cá nhân hoá, streak/gamification, thông báo nhắc ôn.
+| Đợt | Nội dung backend |
+|---|---|
+| 0 | Danh sách email được đăng nhập (`AUTH_ALLOWED_EMAILS`) |
+| 1a | `totalCards` trong `/stats/overview` |
+| 1b | Phiên học lưu DB, coin, chế độ `MIXED`, lịch sử luyện tập |
+| 2 | Thư mục, `/public/decks`, upvote |
+| 3 | AI tạo từ (có giới hạn lượt mỗi ngày) |
+| 4 | Lộ trình và script seed (chỉ dùng nguồn có giấy phép mở) |
+| 5 | Không có việc backend (giao diện sáng/tối) |
+| 6 | Xếp hạng tuần, cửa hàng |
+| 7 | Lớp học: chưa thiết kế, cân nhắc bỏ |
+
+**Không làm:** thanh toán và gói Premium, đăng nhập Apple hay email. Những mục dưới đây còn nhắc tới chúng (hội thoại AI, subscription, `PlanGuard`) là thiết kế cũ, giữ lại để tham khảo.
 
 ---
 
@@ -319,9 +328,10 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 **Chi tiết đã hiện thực** (`src/auth/`):
 - Refresh token nằm trong cookie `eq_refresh` (`HttpOnly; SameSite=Lax; Path=/`, `Secure` ở production, `Domain` = `COOKIE_DOMAIN`). Body của `/auth/google` và `/auth/refresh` chỉ trả access token.
 - Đăng nhập Google: xác minh `idToken` với `GOOGLE_CLIENT_ID`, bắt buộc email đã verify. Gặp lại cùng `sub` → đăng nhập; email đã tồn tại → liên kết identity mới vào user đó; còn lại → tạo user + subscription FREE.
+- **Danh sách email được đăng nhập** (`AUTH_ALLOWED_EMAILS`, cách nhau bằng dấu phẩy, không phân biệt hoa thường; để trống = không giới hạn): email ngoài danh sách bị 403 `AUTH_EMAIL_NOT_ALLOWED` ở `/auth/google` và không tạo tài khoản. Khi tài khoản ngoài danh sách gọi `/auth/refresh`, mọi phiên của tài khoản đó bị thu hồi và trả 401 `AUTH_INVALID_REFRESH_TOKEN`. Access token đã cấp vẫn dùng được tới khi hết hạn. Giá trị không phải danh sách email hợp lệ thì server không khởi động. Nếu email của tài khoản Google đã đổi so với lúc đăng ký, cả email cũ (đang lưu) lẫn email mới đều phải có trong danh sách.
 - Rotation: mỗi lần refresh, token cũ bị thu hồi. Dùng lại token đã thu hồi **trong vòng 30 giây** (hai tab refresh cùng lúc) → chỉ trả 401; **sau 30 giây** → coi là bị đánh cắp, thu hồi mọi phiên của user.
 - Mọi route mặc định cần đăng nhập (guard toàn cục); route công khai đánh dấu `@Public()`.
-- Mã lỗi cho frontend: `AUTH_MISSING_TOKEN`, `AUTH_INVALID_TOKEN` (→ gọi `/auth/refresh` rồi thử lại 1 lần), `AUTH_INVALID_REFRESH_TOKEN` (→ về màn đăng nhập), `AUTH_USER_NOT_FOUND`, `AUTH_INVALID_GOOGLE_TOKEN`, `AUTH_EMAIL_NOT_VERIFIED`, `AUTH_GOOGLE_NOT_CONFIGURED`.
+- Mã lỗi cho frontend: `AUTH_MISSING_TOKEN`, `AUTH_INVALID_TOKEN` (→ gọi `/auth/refresh` rồi thử lại 1 lần), `AUTH_INVALID_REFRESH_TOKEN` (→ về màn đăng nhập), `AUTH_USER_NOT_FOUND`, `AUTH_INVALID_GOOGLE_TOKEN`, `AUTH_EMAIL_NOT_VERIFIED`, `AUTH_EMAIL_NOT_ALLOWED`, `AUTH_GOOGLE_NOT_CONFIGURED`.
 
 ### User
 | Method | Path | Mô tả |
@@ -376,7 +386,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/stats/forecast` | Dự báo số thẻ đến hạn 30 ngày tới |
 
 **Chi tiết đã hiện thực** (`src/stats/`): mọi "ngày" là ngày theo `timezone` trong hồ sơ user; Postgres đổi giờ UTC sang giờ địa phương khi gộp (`AT TIME ZONE`).
-- `overview`: `studiedCards`, `learningCards`, `matureCards` (đang ôn, khoảng ôn ≥ 21 ngày — "đã thuộc"), `dueCards`, `totalReviews`, `reviewsToday`, `accuracy30d` (tỉ lệ đúng 30 ngày, `null` nếu chưa ôn), `currentStreak` (chuỗi ngày học liên tiếp tính đến hôm nay, vẫn giữ nếu hôm qua có học), `longestStreak`, `studiedToday`.
+- `overview`: `totalCards` (thẻ trong deck của mình, cộng deck đọc được mà mình đã học ít nhất 1 thẻ; cùng phạm vi với `/study/summary`), `studiedCards`, `learningCards`, `matureCards` (đang ôn, khoảng ôn ≥ 21 ngày — "đã thuộc"), `dueCards`, `totalReviews`, `reviewsToday`, `accuracy30d` (tỉ lệ đúng 30 ngày, `null` nếu chưa ôn), `currentStreak` (chuỗi ngày học liên tiếp tính đến hôm nay, vẫn giữ nếu hôm qua có học), `longestStreak`, `studiedToday`.
 - `heatmap?from=&to=` (YYYY-MM-DD, mặc định 365 ngày đến hôm nay, tối đa 400 ngày, sai → 400 `STATS_INVALID_RANGE`): chỉ trả các ngày có lượt ôn.
 - `forecast?days=` (1–365, mặc định 30): mỗi ngày một phần tử từ hôm nay; thẻ quá hạn cộng vào hôm nay; bỏ qua thẻ thuộc deck riêng tư của người khác.
 
@@ -502,7 +512,7 @@ Tên miền `duckman.io.vn`, mua và quản lý DNS tại **Nhân Hòa**.
 
 Khi có nhiều người dùng: chuyển Postgres sang AWS RDS / DigitalOcean nếu cần; Prisma dùng được với cả hai nên gần như không phải sửa code.
 
-- **Config:** `.env` validate khi khởi động (`DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_*`, `GOOGLE_CLIENT_ID`, `APPLE_*`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_*`, `CORS_ORIGINS`, `AI_PROVIDER`, `AI_API_KEY`…).
+- **Config:** `.env` validate khi khởi động (`DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_*`, `GOOGLE_CLIENT_ID`, `AUTH_ALLOWED_EMAILS`, `APPLE_*`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_*`, `CORS_ORIGINS`, `AI_PROVIDER`, `AI_API_KEY`…).
 - **Reverse proxy:** nền tảng hosting đứng trước app, nên bật `trust proxy` để rate limit lấy đúng IP người dùng.
 - **Dev:** `docker-compose` gồm Postgres + Redis + MinIO.
 - **Seed:** script import các lộ trình dựng sẵn (IELTS, TOEIC…) từ file JSON/CSV.
@@ -514,7 +524,7 @@ Khi có nhiều người dùng: chuyển Postgres sang AWS RDS / DigitalOcean n�
 
 ## 9. Câu hỏi còn mở
 
-1. Thị trường mục tiêu: chỉ người Việt học tiếng Anh (như tên repo "EnglishQuizz") hay đa ngôn ngữ như openquiz.ai? Ảnh hưởng tới `frontLang/backLang` và dữ liệu seed.
+1. Thị trường mục tiêu: chỉ người Việt học tiếng Anh (như tên repo "EnglishQuizz") hay nhiều ngôn ngữ? Ảnh hưởng tới `frontLang/backLang` và dữ liệu seed.
 2. ~~Client: web, mobile, hay cả hai?~~ → Web (Next.js). Tạm bỏ IAP Apple/Google; đăng nhập Apple chỉ làm nếu cần.
 3. Cổng thanh toán: VNPay, MoMo, Stripe hay chỉ IAP?
 4. Nguồn dữ liệu cho lộ trình dựng sẵn (bản quyền nội dung Vocabulary in Use, TOEIC… cần lưu ý).

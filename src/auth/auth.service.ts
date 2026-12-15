@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes } from 'node:crypto';
@@ -25,6 +29,8 @@ const ROTATION_GRACE_MS = 30_000;
 export class AuthService {
   private readonly accessTtlSeconds: number;
   private readonly refreshTtlMs: number;
+  /** Lower-case emails allowed to sign in; null = no restriction. */
+  private readonly allowedEmails: ReadonlySet<string> | null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -41,6 +47,8 @@ export class AuthService {
       60 *
       60 *
       1000;
+    const allowed = config.get('AUTH_ALLOWED_EMAILS', { infer: true });
+    this.allowedEmails = allowed && new Set(allowed);
   }
 
   async loginWithGoogle(
@@ -54,11 +62,17 @@ export class AuthService {
       });
     }
 
+    // Checked before touching the database, so a rejected sign-in never creates an account.
+    if (!this.isAllowed(profile.email)) throw emailNotAllowed();
+
     const { userId, isNewUser } = await this.findOrCreateGoogleUser(profile);
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       include: { subscription: true },
     });
+    // The Google account's email may have changed since sign-up. Refresh checks the stored one,
+    // so sign-in must too, or the session would die with its first access token.
+    if (!this.isAllowed(user.email)) throw emailNotAllowed();
     const tokens = await this.issueTokens(user.id, user.role);
     return { ...tokens, user: toMeDto(user), isNewUser };
   }
@@ -69,7 +83,7 @@ export class AuthService {
 
     const stored = await this.prisma.refreshToken.findUnique({
       where: { tokenHash: hashToken(presentedToken) },
-      include: { user: { select: { id: true, role: true } } },
+      include: { user: { select: { id: true, role: true, email: true } } },
     });
     if (!stored || stored.expiresAt <= new Date()) throw invalidRefresh();
 
@@ -78,6 +92,12 @@ export class AuthService {
         // An old token came back: assume it was stolen and end every session of this user.
         await this.revokeAllForUser(stored.userId);
       }
+      throw invalidRefresh();
+    }
+
+    if (!this.isAllowed(stored.user.email)) {
+      // Not on the allowlist (any more): end every session, not just this one.
+      await this.revokeAllForUser(stored.userId);
       throw invalidRefresh();
     }
 
@@ -97,6 +117,12 @@ export class AuthService {
       where: { tokenHash: hashToken(presentedToken), revokedAt: null },
       data: { revokedAt: new Date() },
     });
+  }
+
+  private isAllowed(email: string): boolean {
+    return (
+      this.allowedEmails === null || this.allowedEmails.has(email.toLowerCase())
+    );
   }
 
   private async findOrCreateGoogleUser(
@@ -183,6 +209,13 @@ export class AuthService {
 // Refresh tokens are 256-bit random values, so a plain SHA-256 is enough to store them safely.
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+function emailNotAllowed() {
+  return new ForbiddenException({
+    code: 'AUTH_EMAIL_NOT_ALLOWED',
+    message: 'This email is not allowed to sign in',
+  });
 }
 
 function invalidRefresh() {

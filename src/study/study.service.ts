@@ -16,6 +16,7 @@ import type { StudyMode } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { gradeChoice, gradeTyped, normalizeAnswer } from './answer-check.js';
 import { startOfDayInTimeZone } from './day.js';
+import { readableDeck, studiedDeck } from './deck-scope.js';
 import type {
   AnswerResultDto,
   CreateSessionDto,
@@ -42,17 +43,6 @@ interface Queue {
 }
 
 const MULTIPLE_CHOICE_OPTIONS = 4;
-
-/** Decks the caller may read (mirrors canRead in DecksService). */
-function readableDeck(userId: string): Prisma.DeckWhereInput {
-  return {
-    OR: [
-      { ownerId: userId },
-      { source: 'SYSTEM' },
-      { visibility: { not: 'PRIVATE' } },
-    ],
-  };
-}
 
 @Injectable()
 export class StudyService {
@@ -286,27 +276,7 @@ export class StudyService {
         ? await this.prisma.card.findMany({
             where: {
               progress: { none: { userId: user.id } },
-              ...(deckId
-                ? { deckId }
-                : {
-                    deck: {
-                      AND: [
-                        readableDeck(user.id),
-                        {
-                          OR: [
-                            { ownerId: user.id },
-                            {
-                              cards: {
-                                some: {
-                                  progress: { some: { userId: user.id } },
-                                },
-                              },
-                            },
-                          ],
-                        },
-                      ],
-                    },
-                  }),
+              ...(deckId ? { deckId } : { deck: studiedDeck(user.id) }),
             },
             include: { deck: true },
             orderBy: [{ deck: { createdAt: 'asc' } }, { position: 'asc' }],

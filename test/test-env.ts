@@ -9,4 +9,6 @@ export const testEnv = {
   CORS_ORIGINS: 'http://localhost:3000',
   JWT_ACCESS_SECRET: 'test-secret-that-is-at-least-32-characters-long',
   GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
+  // Pinned so a developer's .env can't lock the fake users out; auth-allowlist.e2e-spec.ts overrides it.
+  AUTH_ALLOWED_EMAILS: '',
 };
