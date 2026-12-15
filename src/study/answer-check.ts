@@ -14,7 +14,11 @@ export function normalizeAnswer(value: string): string {
     .trim();
 }
 
-export function levenshtein(a: string, b: string): number {
+/** Edit distance, in characters for strings and in items for lists. */
+export function levenshtein(
+  a: string | string[],
+  b: string | string[],
+): number {
   const x = [...a];
   const y = [...b];
   let previous = Array.from({ length: y.length + 1 }, (_, j) => j);
@@ -57,6 +61,53 @@ export function gradeTyped(answer: string, expected: string): GradedAnswer {
     return { correct: true, rating: 'HARD', distance };
   }
   return { correct: false, rating: 'AGAIN', distance };
+}
+
+/** The answer must match exactly, apart from case, punctuation and spacing. */
+export function gradeExact(answer: string, expected: string): GradedAnswer {
+  const distance = levenshtein(
+    normalizeAnswer(answer),
+    normalizeAnswer(expected),
+  );
+  return distance === 0
+    ? { correct: true, rating: 'GOOD', distance }
+    : { correct: false, rating: 'AGAIN', distance };
+}
+
+/** The best result over what the speech recognizer may have heard. */
+export function gradeSpoken(heard: string[], expected: string): GradedAnswer {
+  return heard
+    .map((text) => gradeTyped(text, expected))
+    .reduce((best, next) =>
+      (next.distance ?? 0) < (best.distance ?? 0) ? next : best,
+    );
+}
+
+/** Lower-case words; apostrophes are dropped ("it's" = "its"), other punctuation separates words. */
+function sentenceWords(text: string): string[] {
+  return (
+    text
+      .normalize('NFC')
+      .toLowerCase()
+      .replace(/['’‘`´]/g, '')
+      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  );
+}
+
+/** Words that may be wrong, missing or extra: none in very short sentences, 2 in long ones. */
+export function wordTolerance(wordCount: number): number {
+  if (wordCount < 5) return 0;
+  return wordCount < 12 ? 1 : 2;
+}
+
+/** A translated sentence, compared word by word with the model sentence; `distance` is in words. */
+export function gradeSentence(answer: string, expected: string): GradedAnswer {
+  const words = sentenceWords(expected);
+  const distance = levenshtein(sentenceWords(answer), words);
+  if (distance === 0) return { correct: true, rating: 'GOOD', distance };
+  return distance <= wordTolerance(words.length)
+    ? { correct: true, rating: 'HARD', distance }
+    : { correct: false, rating: 'AGAIN', distance };
 }
 
 /** Answers this fast in multiple-choice/match are rated EASY instead of GOOD. */

@@ -19,8 +19,30 @@ export function letterHint(answer: string, revealed = 0): string {
     .join('');
 }
 
+/** The letters of a text in lower case, without spaces and punctuation. */
+export function lettersOf(text: string): string[] {
+  return characters(text)
+    .filter(isLetter)
+    .map((char) => char.toLowerCase());
+}
+
 /** Hints allowed for an answer: 3, or half the letters for short ones. */
 export function maxLetterHints(answer: string): number {
-  const letters = characters(answer).filter(isLetter).length;
-  return Math.min(MAX_HINTS, Math.floor(letters / 2));
+  return maxHints(lettersOf(answer).length);
+}
+
+const wordsOf = (sentence: string) => sentence.trim().split(/\s+/);
+
+/** The first `revealed` words of a sentence. */
+export function wordHint(sentence: string, revealed: number): string {
+  return `${wordsOf(sentence).slice(0, revealed).join(' ')} …`;
+}
+
+/** Hints allowed for a sentence: 3, or half the words for short ones. */
+export function maxWordHints(sentence: string): number {
+  return maxHints(wordsOf(sentence).length);
+}
+
+function maxHints(units: number): number {
+  return Math.min(MAX_HINTS, Math.floor(units / 2));
 }
