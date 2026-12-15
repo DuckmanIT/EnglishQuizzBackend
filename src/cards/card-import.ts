@@ -28,7 +28,7 @@ export class CardImportParseError extends Error {}
 type Field = keyof CardDraft;
 
 /** Column order when there is no header row. */
-const POSITIONAL: Field[] = [
+export const POSITIONAL: Field[] = [
   'term',
   'definition',
   'phonetic',
@@ -78,6 +78,9 @@ const HEADER_ALIASES: Record<string, Field> = {
 // " - " or " – " between term and definition, e.g. "apple - quả táo".
 const DASH_SEPARATOR = /\s+[-–]\s+/;
 
+/** Our CSV export writes "=1" as "'=1" so spreadsheets don't run it (see card-export.ts). */
+const ESCAPED_FORMULA = /^'('?[=+\-@])/;
+
 /**
  * Turns pasted text or an uploaded CSV/TSV into card drafts.
  * Rows that can't become a card (missing term/definition, too long) are reported, not fatal;
@@ -108,7 +111,7 @@ export function parseCardImport(
   for (const { line, values } of rows) {
     const draft: Partial<Record<Field, string>> = {};
     columns.forEach((field, index) => {
-      const value = values[index]?.trim();
+      const value = values[index]?.trim().replace(ESCAPED_FORMULA, '$1');
       if (field && value) draft[field] = value;
     });
 

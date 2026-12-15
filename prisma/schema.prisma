@@ -125,6 +125,8 @@ model User {
   refreshTokens RefreshToken[]
   subscription  Subscription?
   decks         Deck[]
+  folders       Folder[]
+  deckVotes     DeckVote[]
   cardProgress  CardProgress[]
   reviewLogs    ReviewLog[]
   paths         LearningPath[]
@@ -163,9 +165,40 @@ model RefreshToken {
   @@index([userId])
 }
 
+// A user's group of decks. Its visibility and that of each deck are independent.
+model Folder {
+  id          String     @id @default(uuid()) @db.Uuid
+  ownerId     String     @db.Uuid
+  title       String
+  description String?
+  visibility  Visibility @default(PRIVATE)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  owner User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  decks Deck[]
+
+  @@index([ownerId])
+  @@index([visibility])
+}
+
+// One vote per user on a public deck.
+model DeckVote {
+  deckId    String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  deck Deck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([deckId, userId])
+  @@index([userId])
+}
+
 model Deck {
   id          String     @id @default(uuid()) @db.Uuid
   ownerId     String?    @db.Uuid // null for system decks
+  folderId    String?    @db.Uuid // always a folder of the same owner
   title       String
   description String?
   frontLang   String
@@ -174,16 +207,20 @@ model Deck {
   visibility  Visibility @default(PRIVATE)
   coverUrl    String?
   cardCount   Int        @default(0)
+  publishedAt DateTime? // last time it became PUBLIC
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
   owner     User?      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  folder    Folder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  votes     DeckVote[]
   cards     Card[]
   pathItems PathItem[]
 
   studySessions StudySession[]
 
   @@index([ownerId])
+  @@index([folderId])
   @@index([visibility, frontLang])
 }
 

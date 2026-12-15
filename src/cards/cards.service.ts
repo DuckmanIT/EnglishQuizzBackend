@@ -11,6 +11,7 @@ import {
   paginationArgs,
   type PaginationQueryDto,
 } from '../common/pagination.js';
+import { containsText } from '../common/search.js';
 import {
   canEdit,
   canRead,
@@ -21,6 +22,7 @@ import type { Card, CardProgress, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MATURE_INTERVAL_DAYS } from '../stats/stats.service.js';
 import { studiedDeck } from '../study/deck-scope.js';
+import { toCardCsv } from './card-export.js';
 import { CardImportParseError, parseCardImport } from './card-import.js';
 import type {
   CardDto,
@@ -141,6 +143,16 @@ export class CardsService {
       total,
       counts: { total: inScope, mastered },
     };
+  }
+
+  /** The whole deck as CSV, ready to be imported again with a header row. */
+  async export(user: AuthUser, deckId: string): Promise<string> {
+    await this.decks.findReadable(user, deckId);
+    const cards = await this.prisma.card.findMany({
+      where: { deckId },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+    });
+    return toCardCsv(cards);
   }
 
   async add(
@@ -282,14 +294,9 @@ export class CardsService {
   }
 }
 
-function matchesText(text: string): Prisma.CardWhereInput {
-  // Prisma passes the text to ILIKE as is, so % and _ would act as wildcards.
-  const contains = text.normalize('NFC').replace(/[\\%_]/g, '\\$&');
+export function matchesText(text: string): Prisma.CardWhereInput {
   return {
-    OR: [
-      { term: { contains, mode: 'insensitive' } },
-      { definition: { contains, mode: 'insensitive' } },
-    ],
+    OR: [{ term: containsText(text) }, { definition: containsText(text) }],
   };
 }
 

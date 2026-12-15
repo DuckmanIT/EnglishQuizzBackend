@@ -41,11 +41,7 @@
 | 1a | `totalCards` trong `/stats/overview` |
 | 1b | Phiên học lưu DB, coin, chế độ `MIXED`, lịch sử luyện tập |
 | 2 | Lộ trình và script seed (nội dung tự soạn); danh sách từ qua mọi bộ và ghi chú của thẻ; AI tạo từ (có giới hạn lượt mỗi ngày) |
-| 3 | Thư mục, `/public/decks`, upvote |
-| 4 | Thêm nội dung lộ trình (thêm file seed, không sửa code) |
-| 5 | Không có việc backend (giao diện sáng/tối) |
-| 6 | Xếp hạng tuần, cửa hàng |
-| 7 | Lớp học: chưa thiết kế, cân nhắc bỏ |
+| 3 | A: thư mục, chia sẻ, cộng đồng, xuất CSV. B: cài đặt luyện tập, gợi ý, thống kê, 6 cấp ghi nhớ. C: cửa hàng, xếp hạng. D: ba game, dịch câu, phát âm. E: lớp học. F: thêm nội dung lộ trình |
 
 **Không làm:** thanh toán và gói Premium, đăng nhập Apple hay email. Những mục dưới đây còn nhắc tới chúng (hội thoại AI, subscription, `PlanGuard`) là thiết kế cũ, giữ lại để tham khảo.
 
@@ -148,12 +144,38 @@ model Deck {
   visibility  Visibility @default(PRIVATE)
   coverUrl    String?
   cardCount   Int        @default(0)
+  folderId    String?                       // luôn là thư mục của chính chủ deck
+  publishedAt DateTime?                     // lần gần nhất chuyển sang PUBLIC
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   owner       User?      @relation(fields: [ownerId], references: [id])
+  folder      Folder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  votes       DeckVote[]
   cards       Card[]
   pathItems   PathItem[]
   @@index([ownerId])
+  @@index([folderId])
+}
+
+model Folder {                 // nhóm deck của một người, quyền độc lập với quyền từng deck
+  id          String     @id @default(uuid())
+  ownerId     String
+  title       String
+  description String?
+  visibility  Visibility @default(PRIVATE)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  owner       User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  decks       Deck[]
+}
+
+model DeckVote {               // mỗi người một phiếu cho mỗi deck công khai
+  deckId    String
+  userId    String
+  createdAt DateTime @default(now())
+  deck      Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([deckId, userId])
 }
 
 model Card {
@@ -397,6 +419,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/decks/:id/cards` | Danh sách thẻ |
 | POST | `/decks/:id/cards` | Thêm thẻ (một hoặc nhiều) |
 | POST | `/decks/:id/cards/import` | Import CSV / dán văn bản "term - definition" |
+| GET | `/decks/:id/export` | Xuất CSV |
 | PATCH / DELETE | `/cards/:id` | Sửa / xoá thẻ |
 
 **Chi tiết đã hiện thực** (`src/decks/`, `src/cards/`):
@@ -409,6 +432,24 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - **Sửa thẻ:** gửi chuỗi rỗng cho trường tuỳ chọn (`phonetic`, `example`, `note`, …) để xoá trường đó.
 - **Từ của mọi deck** (`GET /cards`): cùng phạm vi với `GET /stats/overview`, tức deck của mình và deck đọc được đã học ít nhất một thẻ. `deckId` chỉ lọc trong phạm vi đó, nên deck đọc được mà chưa học cho danh sách rỗng; deck không đọc được → 404 `DECK_NOT_FOUND`. `q` tìm trong từ và nghĩa, không phân biệt hoa thường. `status`: `mastered` (như `matureCards`), `unmastered` (còn lại, gồm cả từ chưa học), `due`, `new`. `total` tính sau khi lọc; `counts` tính trên toàn phạm vi.
 - **Ghi chú** (`note`) là của thẻ, không phải của từng người: ai đọc được deck cũng thấy, và sao chép deck thì chép theo.
+- **Xuất CSV:** cột giống import, có dòng tiêu đề và BOM. Ô bắt đầu bằng `=`, `+`, `-`, `@` được thêm `'` ở trước để bảng tính không chạy như công thức; import tự bỏ dấu này.
+
+### Thư mục & Cộng đồng
+| Method | Path | Mô tả |
+|---|---|---|
+| GET / POST | `/folders` | Thư mục của tôi / tạo thư mục |
+| GET / PATCH / DELETE | `/folders/:id` | Chi tiết kèm deck / sửa / xoá (deck bên trong vẫn còn) |
+| POST | `/folders/:id/clone` | Sao chép thư mục và các deck xem được, tất cả thành riêng tư |
+| GET | `/community/decks?q=&sort=featured\|newest` | Deck `PUBLIC` của mọi người |
+| GET | `/community/folders?q=` | Thư mục `PUBLIC` |
+| PUT / DELETE | `/decks/:id/vote` | Bình chọn / bỏ bình chọn |
+
+**Chi tiết đã hiện thực** (`src/folders/`, `src/community/`):
+- Mỗi deck nằm trong tối đa một thư mục (`Deck.folderId`), đổi bằng `PATCH /decks/:id`. Chỉ vào được thư mục của chính chủ deck. `folderId` không trả cho người khác.
+- **Quyền của thư mục và của deck độc lập nhau.** Người khác mở thư mục được chia sẻ chỉ thấy các deck không `PRIVATE`, nên chia sẻ thư mục không làm lộ deck riêng tư. Muốn đổi luôn các deck bên trong thì `PATCH /folders/:id` với `applyToDecks: true`.
+- Mỗi người một phiếu cho mỗi deck công khai của người khác (`DeckVote`). "Nổi bật" xếp theo số phiếu rồi tới `publishedAt`, lần gần nhất deck chuyển sang công khai.
+- Người khác chỉ thấy `PublicUserDto` (`src/users/public-user.ts`), không bao giờ có email.
+- Lỗi: 404 `FOLDER_NOT_FOUND`, 403 `FOLDER_FORBIDDEN`, 422 `FOLDER_LIMIT` (200 thư mục), 400 `DECK_VOTE_OWN`, 400 `DECK_NOT_PUBLIC`.
 
 ### Catalog / Lộ trình
 | Method | Path | Mô tả |
@@ -416,7 +457,6 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/paths?group=&pinned=` | `{groups, items}`: luôn đủ 8 nhóm kèm số lộ trình, và các lộ trình theo bộ lọc kèm tiến độ của người gọi |
 | GET | `/paths/:slug` | Chi tiết lộ trình + danh sách deck theo thứ tự, kèm tiến độ từng deck |
 | PUT / DELETE | `/paths/:slug/pin` | Ghim / bỏ ghim, gọi lại nhiều lần được (204) |
-| GET | `/public/decks` | Thư viện deck public (tìm kiếm), chưa làm |
 
 - **Nhóm** là danh sách cố định trong `src/paths/path-groups.ts`: Theo level, THPT, IELTS, IELTS Nâng cao, TOEIC, Người nổi tiếng khuyên dùng, Người đi làm & Chuyên ngành, THCS & Tiểu học. Nhóm chưa có lộ trình vẫn được trả về với `pathCount = 0`.
 - **Tiến độ** không lưu riêng mà tính từ `CardProgress`: `progressPercent` = số thẻ đã thuộc (`REVIEW`, khoảng ôn ≥ 21 ngày, cùng định nghĩa với `/stats`) / tổng số thẻ, làm tròn xuống. Mọi deck đều mở, không có khoá PRO.

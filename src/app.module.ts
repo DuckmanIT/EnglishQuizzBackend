@@ -4,7 +4,9 @@ import { LoggerModule } from 'nestjs-pino';
 import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CardsModule } from './cards/cards.module.js';
+import { CommunityModule } from './community/community.module.js';
 import { DecksModule } from './decks/decks.module.js';
+import { FoldersModule } from './folders/folders.module.js';
 import { validateEnv, type Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
 import { PathsModule } from './paths/paths.module.js';
@@ -37,6 +39,8 @@ import { UsersModule } from './users/users.module.js';
     AuthModule,
     UsersModule,
     DecksModule,
+    FoldersModule,
+    CommunityModule,
     CardsModule,
     StudyModule,
     PathsModule,
