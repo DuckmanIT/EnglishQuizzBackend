@@ -53,7 +53,8 @@ export class StudyController {
 
   @Get('queue')
   @ApiOkResponse({ type: StudyQueueDto })
-  @ApiNotFoundResponse({ description: 'DECK_NOT_FOUND' })
+  @ApiBadRequestResponse({ description: 'STUDY_SCOPE_CONFLICT' })
+  @ApiNotFoundResponse({ description: 'DECK_NOT_FOUND | PATH_NOT_FOUND' })
   queue(
     @CurrentUser() user: AuthUser,
     @Query() query: StudyQueueQueryDto,
@@ -68,7 +69,8 @@ export class StudyController {
     description:
       'Questions for the given mode, built from the queue. Answers are not included.',
   })
-  @ApiNotFoundResponse({ description: 'DECK_NOT_FOUND' })
+  @ApiBadRequestResponse({ description: 'STUDY_SCOPE_CONFLICT' })
+  @ApiNotFoundResponse({ description: 'DECK_NOT_FOUND | PATH_NOT_FOUND' })
   createSession(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateSessionDto,

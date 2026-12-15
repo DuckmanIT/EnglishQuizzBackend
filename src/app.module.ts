@@ -6,6 +6,7 @@ import { CardsModule } from './cards/cards.module.js';
 import { DecksModule } from './decks/decks.module.js';
 import { validateEnv, type Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
+import { PathsModule } from './paths/paths.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { StatsModule } from './stats/stats.module.js';
 import { StudyModule } from './study/study.module.js';
@@ -37,6 +38,7 @@ import { UsersModule } from './users/users.module.js';
     DecksModule,
     CardsModule,
     StudyModule,
+    PathsModule,
     StatsModule,
   ],
   controllers: [HealthController],

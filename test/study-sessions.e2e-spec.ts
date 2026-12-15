@@ -425,6 +425,8 @@ describe('Study sessions and coins (e2e)', () => {
         mode: 'FLIP',
         deckId: newer.deck.id,
         deckTitle: 'Deck of 1',
+        pathId: null,
+        pathTitle: null,
         totalCount: 1,
         correctCount: 1,
         coinsEarned: 1,
