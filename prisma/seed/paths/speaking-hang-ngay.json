@@ -1,0 +1,144 @@
+{
+  "slug": "speaking-hang-ngay",
+  "group": "ielts",
+  "title": "Speaking hằng ngày",
+  "description": "Câu nói tự nhiên để trò chuyện hằng ngày và trả lời phần thi nói.",
+  "language": "en",
+  "level": "B1-B2",
+  "difficulty": 2,
+  "position": 3,
+  "decks": [
+    {
+      "key": "small-talk",
+      "title": "Chào hỏi và trò chuyện",
+      "description": "Bắt chuyện, hỏi thăm và chào tạm biệt",
+      "cards": [
+        { "term": "how's it going", "partOfSpeech": "phrase", "phonetic": "/ˌhaʊz ɪt ˈɡəʊɪŋ/", "definition": "dạo này thế nào", "example": "Hi Lan, how's it going at your new school?", "exampleTrans": "Chào Lan, dạo này ở trường mới thế nào?" },
+        { "term": "long time no see", "partOfSpeech": "phrase", "phonetic": "/ˌlɒŋ taɪm nəʊ ˈsiː/", "definition": "lâu rồi không gặp", "example": "Hey, long time no see! Did you change your hair?", "exampleTrans": "Này, lâu rồi không gặp! Bạn đổi kiểu tóc à?" },
+        { "term": "what have you been up to", "partOfSpeech": "phrase", "phonetic": "/ˌwɒt əv ju bɪn ˈʌp tu/", "definition": "dạo này bạn làm gì", "example": "So, what have you been up to since graduation?", "exampleTrans": "Thế từ lúc tốt nghiệp đến giờ bạn làm gì?" },
+        { "term": "it's nice to meet you", "partOfSpeech": "phrase", "phonetic": "/ɪts ˌnaɪs tə ˈmiːt ju/", "definition": "rất vui được gặp bạn (lần đầu)", "example": "It's nice to meet you, Mr Ha. Please take a seat.", "exampleTrans": "Rất vui được gặp anh, anh Hà. Mời anh ngồi." },
+        { "term": "by the way", "partOfSpeech": "phrase", "phonetic": "/ˌbaɪ ðə ˈweɪ/", "definition": "nhân tiện, à mà", "example": "By the way, your mum called while you were out.", "exampleTrans": "À mà lúc bạn ra ngoài mẹ bạn có gọi đấy." },
+        { "term": "catch up with", "partOfSpeech": "phrasal verb", "phonetic": "/ˌkætʃ ˈʌp wɪð/", "definition": "gặp lại và hỏi thăm (bạn cũ)", "example": "I want to catch up with my old classmates this weekend.", "exampleTrans": "Cuối tuần này tôi muốn gặp lại và hỏi thăm các bạn học cũ." },
+        { "term": "I've heard a lot about you", "partOfSpeech": "phrase", "phonetic": "/aɪv ˌhɜːd ə ˈlɒt əbaʊt ju/", "definition": "tôi đã nghe kể nhiều về bạn", "example": "You must be Minh! I've heard a lot about you.", "exampleTrans": "Chắc bạn là Minh! Tôi đã nghe kể nhiều về bạn." },
+        { "term": "it's a small world", "partOfSpeech": "phrase", "phonetic": "/ɪts ə ˌsmɔːl ˈwɜːld/", "definition": "trái đất tròn thật", "example": "You know my cousin too? Well, it's a small world!", "exampleTrans": "Bạn cũng quen anh họ tôi à? Trái đất tròn thật!" },
+        { "term": "I'd better get going", "partOfSpeech": "phrase", "phonetic": "/aɪd ˌbetə ɡet ˈɡəʊɪŋ/", "definition": "tôi phải đi đây", "example": "It's nearly ten, so I'd better get going.", "exampleTrans": "Gần mười giờ rồi nên tôi phải đi đây." },
+        { "term": "take care", "partOfSpeech": "phrase", "phonetic": "/ˌteɪk ˈkeə/", "definition": "giữ gìn sức khỏe nhé (khi chào tạm biệt)", "example": "Bye, Grandma, take care and see you on Sunday!", "exampleTrans": "Tạm biệt bà, bà giữ gìn sức khỏe nhé, hẹn gặp bà Chủ nhật!" },
+        { "term": "keep in touch", "partOfSpeech": "phrase", "phonetic": "/ˌkiːp ɪn ˈtʌtʃ/", "definition": "giữ liên lạc", "example": "We keep in touch by sending each other silly photos.", "exampleTrans": "Chúng tôi giữ liên lạc bằng cách gửi cho nhau những bức ảnh ngớ ngẩn." },
+        { "term": "say hello to", "partOfSpeech": "phrase", "phonetic": "/ˌseɪ həˈləʊ tu/", "definition": "gửi lời chào tới", "example": "Say hello to your parents for me.", "exampleTrans": "Cho mình gửi lời chào tới bố mẹ bạn nhé." },
+        { "term": "so far so good", "partOfSpeech": "phrase", "phonetic": "/səʊ ˌfɑː səʊ ˈɡʊd/", "definition": "đến giờ mọi chuyện vẫn ổn", "example": "How's the new job? So far so good, but it's only day two.", "exampleTrans": "Công việc mới thế nào? Đến giờ mọi chuyện vẫn ổn, nhưng mới là ngày thứ hai thôi." },
+        { "term": "can't complain", "partOfSpeech": "phrase", "phonetic": "/ˌkɑːnt kəmˈpleɪn/", "definition": "cũng ổn, không có gì phải phàn nàn", "example": "Work is busy, but I can't complain.", "exampleTrans": "Công việc bận rộn, nhưng cũng ổn, không có gì phải phàn nàn." },
+        { "term": "how about you", "partOfSpeech": "phrase", "phonetic": "/ˌhaʊ əbaʊt ˈjuː/", "definition": "còn bạn thì sao", "example": "I usually have rice for breakfast. How about you?", "exampleTrans": "Tôi thường ăn cơm vào bữa sáng. Còn bạn thì sao?" }
+      ]
+    },
+    {
+      "key": "opinions",
+      "title": "Nêu ý kiến",
+      "description": "Đồng ý, phản đối và nói về sở thích",
+      "cards": [
+        { "term": "if you ask me", "partOfSpeech": "phrase", "phonetic": "/ɪf ju ˈɑːsk miː/", "definition": "theo tôi thấy thì", "example": "If you ask me, the second film was much funnier.", "exampleTrans": "Theo tôi thấy thì phần phim thứ hai vui hơn nhiều." },
+        { "term": "to be honest", "partOfSpeech": "phrase", "phonetic": "/tə bi ˈɒnɪst/", "definition": "thật lòng mà nói", "example": "To be honest, I don't really enjoy karaoke.", "exampleTrans": "Thật lòng mà nói, tôi không thích hát karaoke lắm." },
+        { "term": "I see what you mean", "partOfSpeech": "phrase", "phonetic": "/aɪ ˌsiː wɒt ju ˈmiːn/", "definition": "tôi hiểu ý bạn", "example": "I see what you mean, but the cheaper one is too small.", "exampleTrans": "Tôi hiểu ý bạn, nhưng cái rẻ hơn thì nhỏ quá." },
+        { "term": "that's a good point", "partOfSpeech": "phrase", "phonetic": "/ˌðæts ə ˌɡʊd ˈpɔɪnt/", "definition": "bạn nói có lý", "example": "That's a good point. I hadn't thought about parking.", "exampleTrans": "Bạn nói có lý. Tôi chưa nghĩ đến chuyện đỗ xe." },
+        { "term": "I couldn't agree more", "partOfSpeech": "phrase", "phonetic": "/aɪ ˌkʊdnt əˌɡriː ˈmɔː/", "definition": "tôi hoàn toàn đồng ý", "example": "\"This room needs more light.\" \"I couldn't agree more.\"", "exampleTrans": "\"Phòng này cần thêm ánh sáng.\" \"Tôi hoàn toàn đồng ý.\"" },
+        { "term": "I'm not so sure about", "partOfSpeech": "phrase", "phonetic": "/aɪm ˌnɒt səʊ ˈʃʊər əbaʊt/", "definition": "tôi không chắc lắm về", "example": "The blue is lovely, but I'm not so sure about the yellow.", "exampleTrans": "Màu xanh thì đẹp, nhưng màu vàng thì tôi không chắc lắm." },
+        { "term": "it depends on", "partOfSpeech": "phrase", "phonetic": "/ɪt dɪˈpendz ɒn/", "definition": "còn tùy vào", "example": "I might walk or drive; it depends on the weather.", "exampleTrans": "Tôi có thể đi bộ hoặc lái xe, còn tùy vào thời tiết." },
+        { "term": "not necessarily", "partOfSpeech": "phrase", "phonetic": "/ˌnɒt ˌnesəˈserəli/", "definition": "không hẳn vậy", "example": "\"So expensive means better?\" \"Not necessarily.\"", "exampleTrans": "\"Vậy đắt hơn là tốt hơn à?\" \"Không hẳn vậy.\"" },
+        { "term": "as far as I know", "partOfSpeech": "phrase", "phonetic": "/əz ˌfɑːr əz aɪ ˈnəʊ/", "definition": "theo như tôi biết", "example": "As far as I know, the pool is closed on Mondays.", "exampleTrans": "Theo như tôi biết, hồ bơi đóng cửa vào thứ Hai." },
+        { "term": "I'd rather", "partOfSpeech": "phrase", "phonetic": "/aɪd ˈrɑːðə/", "definition": "tôi thích (làm gì) hơn", "example": "I'd rather stay in and cook than eat out tonight.", "exampleTrans": "Tối nay tôi thích ở nhà nấu ăn hơn là đi ăn ngoài." },
+        { "term": "it's not my cup of tea", "partOfSpeech": "idiom", "phonetic": "/ɪts ˌnɒt maɪ ˌkʌp əv ˈtiː/", "definition": "nó không hợp gu tôi", "example": "Everyone loves that show, but it's not my cup of tea.", "exampleTrans": "Ai cũng thích chương trình đó, nhưng nó không hợp gu tôi." },
+        { "term": "I'm a big fan of", "partOfSpeech": "phrase", "phonetic": "/aɪm ə ˌbɪɡ ˈfæn əv/", "definition": "tôi rất mê", "example": "I'm a big fan of old detective stories.", "exampleTrans": "Tôi rất mê truyện trinh thám cổ điển." },
+        { "term": "you're probably right", "partOfSpeech": "phrase", "phonetic": "/jɔː ˌprɒbəbli ˈraɪt/", "definition": "chắc là bạn đúng", "example": "You're probably right; we should book a table first.", "exampleTrans": "Chắc là bạn đúng, chúng ta nên đặt bàn trước." },
+        { "term": "it's a waste of time", "partOfSpeech": "phrase", "phonetic": "/ɪts ə ˌweɪst əv ˈtaɪm/", "definition": "thật phí thời gian", "example": "Don't argue with him online; it's a waste of time.", "exampleTrans": "Đừng cãi nhau với anh ta trên mạng, thật phí thời gian." },
+        { "term": "it doesn't matter", "partOfSpeech": "phrase", "phonetic": "/ɪt ˌdʌznt ˈmætə/", "definition": "không quan trọng, không sao", "example": "It doesn't matter if you're a few minutes late.", "exampleTrans": "Bạn đến muộn vài phút cũng không sao." }
+      ]
+    },
+    {
+      "key": "buying-time",
+      "title": "Câu giờ và nói lại",
+      "description": "Có thời gian suy nghĩ, hỏi lại và diễn đạt cách khác",
+      "cards": [
+        { "term": "let me think", "partOfSpeech": "phrase", "phonetic": "/ˌlet mi ˈθɪŋk/", "definition": "để tôi nghĩ đã", "example": "Let me think. It was probably in 2019.", "exampleTrans": "Để tôi nghĩ đã. Chắc là vào năm 2019." },
+        { "term": "that's a tricky question", "partOfSpeech": "phrase", "phonetic": "/ˌðæts ə ˌtrɪki ˈkwestʃən/", "definition": "câu này khó đấy", "example": "My favourite song? That's a tricky question!", "exampleTrans": "Bài hát tôi thích nhất ư? Câu này khó đấy!" },
+        { "term": "I've never really thought about", "partOfSpeech": "phrase", "phonetic": "/aɪv ˌnevə ˌrɪəli ˈθɔːt əbaʊt/", "definition": "tôi chưa bao giờ thật sự nghĩ về", "example": "I've never really thought about living anywhere else.", "exampleTrans": "Tôi chưa bao giờ thật sự nghĩ về việc sống ở nơi khác." },
+        { "term": "off the top of my head", "partOfSpeech": "idiom", "phonetic": "/ˌɒf ðə ˌtɒp əv maɪ ˈhed/", "definition": "nói ngay theo trí nhớ, chưa kiểm tra lại", "example": "Off the top of my head, I'd say about thirty people came.", "exampleTrans": "Nói ngay theo trí nhớ thì tôi đoán có khoảng ba mươi người đến." },
+        { "term": "what I mean is", "partOfSpeech": "phrase", "phonetic": "/ˌwɒt aɪ ˈmiːn ɪz/", "definition": "ý tôi là", "example": "It's a quiet town. What I mean is, nothing happens after nine.", "exampleTrans": "Đó là một thị trấn yên ắng. Ý tôi là sau chín giờ chẳng có gì diễn ra cả." },
+        { "term": "it's on the tip of my tongue", "partOfSpeech": "idiom", "phonetic": "/ɪts ɒn ðə ˌtɪp əv maɪ ˈtʌŋ/", "definition": "tôi sắp nhớ ra rồi, ngay đầu môi mà chưa nói được", "example": "What's her name? Wait, it's on the tip of my tongue.", "exampleTrans": "Cô ấy tên gì nhỉ? Khoan, tôi sắp nhớ ra rồi." },
+        { "term": "sort of", "partOfSpeech": "phrase", "phonetic": "/ˈsɔːt əv/", "definition": "kiểu như, hơi hơi", "example": "The soup tastes sort of sweet and smoky.", "exampleTrans": "Món súp có vị hơi ngọt và thơm mùi khói." },
+        { "term": "could you say that again", "partOfSpeech": "phrase", "phonetic": "/kʊd ju ˌseɪ ðæt əˈɡen/", "definition": "bạn nói lại được không", "example": "Sorry, the line is bad. Could you say that again?", "exampleTrans": "Xin lỗi, đường truyền kém quá. Bạn nói lại được không?" },
+        { "term": "I didn't catch that", "partOfSpeech": "phrase", "phonetic": "/aɪ ˌdɪdnt ˈkætʃ ðæt/", "definition": "tôi chưa nghe kịp", "example": "Sorry, I didn't catch that because of the traffic.", "exampleTrans": "Xin lỗi, tôi chưa nghe kịp vì tiếng xe cộ." },
+        { "term": "in a way", "partOfSpeech": "phrase", "phonetic": "/ɪn ə ˈweɪ/", "definition": "theo một cách nào đó", "example": "In a way, losing that match helped our team.", "exampleTrans": "Theo một cách nào đó, thua trận ấy lại giúp đội chúng tôi." },
+        { "term": "come to think of it", "partOfSpeech": "phrase", "phonetic": "/ˌkʌm tə ˈθɪŋk əv ɪt/", "definition": "giờ nghĩ lại mới thấy", "example": "Come to think of it, I haven't seen the cat all day.", "exampleTrans": "Giờ nghĩ lại mới thấy, cả ngày nay tôi chưa thấy con mèo đâu." },
+        { "term": "how should I put it", "partOfSpeech": "phrase", "phonetic": "/ˌhaʊ ʃəd aɪ ˈpʊt ɪt/", "definition": "nói thế nào nhỉ", "example": "Her cooking is, how should I put it, very creative.", "exampleTrans": "Món cô ấy nấu thì, nói thế nào nhỉ, rất sáng tạo." },
+        { "term": "as I was saying", "partOfSpeech": "phrase", "phonetic": "/əz aɪ wəz ˈseɪɪŋ/", "definition": "như tôi đang nói dở", "example": "Sorry about the phone. As I was saying, we need a bigger table.", "exampleTrans": "Xin lỗi vì cuộc gọi. Như tôi đang nói dở, chúng ta cần một cái bàn lớn hơn." },
+        { "term": "or something like that", "partOfSpeech": "phrase", "phonetic": "/ɔː ˌsʌmθɪŋ laɪk ˈðæt/", "definition": "hoặc gì đó tương tự", "example": "He's an engineer or something like that.", "exampleTrans": "Anh ấy là kỹ sư hoặc gì đó tương tự." },
+        { "term": "the thing is", "partOfSpeech": "phrase", "phonetic": "/ðə ˈθɪŋ ɪz/", "definition": "vấn đề là", "example": "I'd love to come. The thing is, I have an exam tomorrow.", "exampleTrans": "Tôi rất muốn đến. Vấn đề là mai tôi có bài thi." }
+      ]
+    },
+    {
+      "key": "routines",
+      "title": "Sinh hoạt hằng ngày",
+      "description": "Kể về thói quen, việc nhà và thời gian rảnh",
+      "cards": [
+        { "term": "first thing in the morning", "partOfSpeech": "phrase", "phonetic": "/ˌfɜːst θɪŋ ɪn ðə ˈmɔːnɪŋ/", "definition": "ngay đầu buổi sáng, trước mọi việc khác", "example": "I drink a glass of water first thing in the morning.", "exampleTrans": "Ngay đầu buổi sáng, tôi uống một cốc nước." },
+        { "term": "once in a while", "partOfSpeech": "phrase", "phonetic": "/ˌwʌns ɪn ə ˈwaɪl/", "definition": "thỉnh thoảng", "example": "Once in a while, we have breakfast on the roof.", "exampleTrans": "Thỉnh thoảng chúng tôi ăn sáng trên sân thượng." },
+        { "term": "every other day", "partOfSpeech": "phrase", "phonetic": "/ˌevri ˌʌðə ˈdeɪ/", "definition": "cách ngày, hai ngày một lần", "example": "I water the plants every other day.", "exampleTrans": "Tôi tưới cây hai ngày một lần." },
+        { "term": "grab a bite to eat", "partOfSpeech": "verb phrase", "phonetic": "/ˌɡræb ə ˌbaɪt tu ˈiːt/", "definition": "ăn nhanh một chút gì đó", "example": "Let's grab a bite to eat before the film starts.", "exampleTrans": "Mình ăn nhanh một chút gì đó trước khi phim bắt đầu đi." },
+        { "term": "run errands", "partOfSpeech": "verb phrase", "phonetic": "/ˌrʌn ˈerəndz/", "definition": "chạy việc vặt (bên ngoài)", "example": "On Saturdays I run errands for my grandmother.", "exampleTrans": "Thứ Bảy tôi chạy việc vặt giúp bà." },
+        { "term": "do the washing-up", "partOfSpeech": "verb phrase", "phonetic": "/ˌduː ðə ˌwɒʃɪŋ ˈʌp/", "definition": "rửa bát", "example": "Whoever cooks doesn't have to do the washing-up.", "exampleTrans": "Ai nấu ăn thì không phải rửa bát." },
+        { "term": "have a lie-in", "partOfSpeech": "verb phrase", "phonetic": "/ˌhæv ə ˈlaɪ ɪn/", "definition": "ngủ nướng", "example": "There's no school tomorrow, so I can have a lie-in.", "exampleTrans": "Mai không phải đi học nên tôi có thể ngủ nướng." },
+        { "term": "stay up late", "partOfSpeech": "verb phrase", "phonetic": "/ˌsteɪ ʌp ˈleɪt/", "definition": "thức khuya", "example": "My brother often stays up late playing the guitar.", "exampleTrans": "Anh trai tôi hay thức khuya chơi ghi-ta." },
+        { "term": "hang out with", "partOfSpeech": "phrasal verb", "phonetic": "/ˌhæŋ ˈaʊt wɪð/", "definition": "đi chơi, tụ tập với", "example": "I usually hang out with my cousins on Sundays.", "exampleTrans": "Chủ nhật tôi thường đi chơi với các anh chị em họ." },
+        { "term": "in my spare time", "partOfSpeech": "phrase", "phonetic": "/ɪn maɪ ˌspeə ˈtaɪm/", "definition": "trong thời gian rảnh", "example": "In my spare time, I build model ships.", "exampleTrans": "Trong thời gian rảnh, tôi lắp mô hình tàu thủy." },
+        { "term": "on a daily basis", "partOfSpeech": "phrase", "phonetic": "/ɒn ə ˈdeɪli beɪsɪs/", "definition": "hằng ngày", "example": "I speak English at work on a daily basis.", "exampleTrans": "Tôi nói tiếng Anh ở chỗ làm hằng ngày." },
+        { "term": "take a nap", "partOfSpeech": "verb phrase", "phonetic": "/ˌteɪk ə ˈnæp/", "definition": "chợp mắt, ngủ một giấc ngắn", "example": "Dad always takes a nap after lunch.", "exampleTrans": "Bố tôi luôn chợp mắt một lát sau bữa trưa." },
+        { "term": "get ready for", "partOfSpeech": "verb phrase", "phonetic": "/ˌɡet ˈredi fɔː/", "definition": "chuẩn bị cho", "example": "It takes me ten minutes to get ready for work.", "exampleTrans": "Tôi mất mười phút để chuẩn bị đi làm." },
+        { "term": "used to", "partOfSpeech": "verb phrase", "phonetic": "/ˈjuːst tu/", "definition": "đã từng, trước đây thường (nay không còn)", "example": "I used to walk to school with my neighbour.", "exampleTrans": "Trước đây tôi thường đi bộ đến trường cùng bạn hàng xóm." },
+        { "term": "in a hurry", "partOfSpeech": "phrase", "phonetic": "/ɪn ə ˈhʌri/", "definition": "đang vội", "example": "I was in a hurry and forgot my lunch box.", "exampleTrans": "Tôi đang vội nên quên mất hộp cơm trưa." }
+      ]
+    },
+    {
+      "key": "feelings",
+      "title": "Cảm xúc",
+      "description": "Nói mình vui, buồn, mệt hay lo lắng",
+      "cards": [
+        { "term": "over the moon", "partOfSpeech": "idiom", "phonetic": "/ˌəʊvə ðə ˈmuːn/", "definition": "vui sướng tột độ", "example": "She was over the moon when she passed her driving test.", "exampleTrans": "Cô ấy vui sướng tột độ khi thi đỗ bằng lái." },
+        { "term": "fed up with", "partOfSpeech": "adjective phrase", "phonetic": "/ˌfed ˈʌp wɪð/", "definition": "chán ngấy", "example": "I'm fed up with this rain; my shoes never dry.", "exampleTrans": "Tôi chán ngấy cơn mưa này rồi, giày tôi chẳng lúc nào khô." },
+        { "term": "look forward to", "partOfSpeech": "phrasal verb", "phonetic": "/ˌlʊk ˈfɔːwəd tu/", "definition": "mong chờ", "example": "The children look forward to the Mid-Autumn Festival all year.", "exampleTrans": "Bọn trẻ mong chờ Tết Trung thu suốt cả năm." },
+        { "term": "under the weather", "partOfSpeech": "idiom", "phonetic": "/ˌʌndə ðə ˈweðə/", "definition": "không được khỏe", "example": "I'm a bit under the weather, so I'll stay in bed.", "exampleTrans": "Tôi không được khỏe lắm nên sẽ nằm nghỉ trên giường." },
+        { "term": "on edge", "partOfSpeech": "phrase", "phonetic": "/ɒn ˈedʒ/", "definition": "bồn chồn, căng thẳng", "example": "We were all on edge while waiting for the results.", "exampleTrans": "Tất cả chúng tôi đều bồn chồn khi chờ kết quả." },
+        { "term": "can't stand", "partOfSpeech": "verb phrase", "phonetic": "/ˌkɑːnt ˈstænd/", "definition": "không thể chịu nổi", "example": "I can't stand the smell of cigarettes.", "exampleTrans": "Tôi không thể chịu nổi mùi thuốc lá." },
+        { "term": "cheer up", "partOfSpeech": "phrasal verb", "phonetic": "/ˌtʃɪər ˈʌp/", "definition": "vui lên", "example": "Cheer up! There's always another chance.", "exampleTrans": "Vui lên nào! Lúc nào cũng còn cơ hội khác." },
+        { "term": "calm down", "partOfSpeech": "phrasal verb", "phonetic": "/ˌkɑːm ˈdaʊn/", "definition": "bình tĩnh lại", "example": "Calm down and tell me what happened.", "exampleTrans": "Bình tĩnh lại và kể tôi nghe chuyện gì đã xảy ra." },
+        { "term": "it gets on my nerves", "partOfSpeech": "idiom", "phonetic": "/ɪt ˌɡets ɒn maɪ ˈnɜːvz/", "definition": "nó làm tôi phát bực", "example": "He hums while he eats, and it gets on my nerves.", "exampleTrans": "Anh ấy vừa ăn vừa ngâm nga, và điều đó làm tôi phát bực." },
+        { "term": "worn out", "partOfSpeech": "adjective phrase", "phonetic": "/ˌwɔːn ˈaʊt/", "definition": "mệt lử", "example": "After moving all those boxes, I was worn out.", "exampleTrans": "Sau khi chuyển hết đống thùng đó, tôi mệt lử." },
+        { "term": "what a relief", "partOfSpeech": "phrase", "phonetic": "/ˌwɒt ə rɪˈliːf/", "definition": "thật nhẹ cả người", "example": "My passport was in my other bag. What a relief!", "exampleTrans": "Hộ chiếu của tôi nằm trong chiếc túi khác. Thật nhẹ cả người!" },
+        { "term": "that's a shame", "partOfSpeech": "phrase", "phonetic": "/ˌðæts ə ˈʃeɪm/", "definition": "tiếc thật", "example": "You can't come on Friday? Oh, that's a shame.", "exampleTrans": "Thứ Sáu bạn không đến được à? Ôi, tiếc thật." },
+        { "term": "I'm proud of", "partOfSpeech": "phrase", "phonetic": "/aɪm ˈpraʊd əv/", "definition": "tôi tự hào về", "example": "I'm proud of my little sister for speaking on stage.", "exampleTrans": "Tôi tự hào về em gái mình vì đã dám phát biểu trên sân khấu." },
+        { "term": "make my day", "partOfSpeech": "idiom", "phonetic": "/ˌmeɪk maɪ ˈdeɪ/", "definition": "làm tôi vui cả ngày", "example": "A kind word from a stranger can make my day.", "exampleTrans": "Một lời tử tế từ người lạ có thể làm tôi vui cả ngày." },
+        { "term": "have butterflies in my stomach", "partOfSpeech": "idiom", "phonetic": "/ˌhæv ˌbʌtəflaɪz ɪn maɪ ˈstʌmək/", "definition": "hồi hộp, nôn nao trong bụng", "example": "I always have butterflies in my stomach before an interview.", "exampleTrans": "Tôi luôn hồi hộp, nôn nao trong bụng trước mỗi buổi phỏng vấn." }
+      ]
+    },
+    {
+      "key": "plans-requests",
+      "title": "Hẹn gặp và nhờ vả",
+      "description": "Rủ rê, từ chối khéo, nhờ giúp và đổi kế hoạch",
+      "cards": [
+        { "term": "are you free", "partOfSpeech": "phrase", "phonetic": "/ɑː ju ˈfriː/", "definition": "bạn có rảnh không", "example": "Are you free on Saturday afternoon?", "exampleTrans": "Chiều thứ Bảy bạn có rảnh không?" },
+        { "term": "would you like to", "partOfSpeech": "phrase", "phonetic": "/wʊd ju ˈlaɪk tu/", "definition": "bạn có muốn (làm gì) không", "example": "Would you like to join us for dinner?", "exampleTrans": "Bạn có muốn ăn tối cùng chúng tôi không?" },
+        { "term": "I'm afraid I can't", "partOfSpeech": "phrase", "phonetic": "/aɪm əˌfreɪd aɪ ˈkɑːnt/", "definition": "tiếc là tôi không thể", "example": "I'm afraid I can't make it tonight; I have to babysit.", "exampleTrans": "Tiếc là tối nay tôi không thể đến, tôi phải trông trẻ." },
+        { "term": "do you mind if", "partOfSpeech": "phrase", "phonetic": "/du ju ˈmaɪnd ɪf/", "definition": "bạn có phiền nếu", "example": "Do you mind if I open the window?", "exampleTrans": "Bạn có phiền nếu tôi mở cửa sổ không?" },
+        { "term": "could you give me a hand", "partOfSpeech": "phrase", "phonetic": "/kʊd ju ˌɡɪv mi ə ˈhænd/", "definition": "bạn giúp tôi một tay được không", "example": "Could you give me a hand with this suitcase?", "exampleTrans": "Bạn giúp tôi một tay với chiếc va li này được không?" },
+        { "term": "count me in", "partOfSpeech": "phrase", "phonetic": "/ˌkaʊnt mi ˈɪn/", "definition": "cho tôi tham gia với", "example": "A picnic by the lake? Count me in!", "exampleTrans": "Đi dã ngoại bên hồ à? Cho tôi tham gia với!" },
+        { "term": "maybe another time", "partOfSpeech": "phrase", "phonetic": "/ˌmeɪbi əˌnʌðə ˈtaɪm/", "definition": "để dịp khác nhé", "example": "I'm too tired tonight. Maybe another time?", "exampleTrans": "Tối nay tôi mệt quá. Để dịp khác nhé?" },
+        { "term": "let me know", "partOfSpeech": "phrase", "phonetic": "/ˌlet mi ˈnəʊ/", "definition": "báo cho tôi biết nhé", "example": "Let me know when you get home.", "exampleTrans": "Về đến nhà thì báo cho tôi biết nhé." },
+        { "term": "I'm planning to", "partOfSpeech": "phrase", "phonetic": "/aɪm ˈplænɪŋ tu/", "definition": "tôi dự định", "example": "I'm planning to visit Hoi An after my exams.", "exampleTrans": "Tôi dự định đi thăm Hội An sau kỳ thi." },
+        { "term": "it's up to you", "partOfSpeech": "phrase", "phonetic": "/ɪts ˌʌp tə ˈjuː/", "definition": "tùy bạn quyết định", "example": "We can eat here or take it home; it's up to you.", "exampleTrans": "Mình có thể ăn ở đây hoặc mang về, tùy bạn quyết định." },
+        { "term": "sounds good to me", "partOfSpeech": "phrase", "phonetic": "/ˌsaʊndz ˌɡʊd tə ˈmiː/", "definition": "tôi thấy được đấy", "example": "\"Shall we meet at seven?\" \"Sounds good to me.\"", "exampleTrans": "\"Mình gặp nhau lúc bảy giờ nhé?\" \"Tôi thấy được đấy.\"" },
+        { "term": "at the last minute", "partOfSpeech": "phrase", "phonetic": "/ət ðə ˌlɑːst ˈmɪnɪt/", "definition": "vào phút chót", "example": "They changed the meeting place at the last minute.", "exampleTrans": "Họ đổi chỗ gặp vào phút chót." },
+        { "term": "put off", "partOfSpeech": "phrasal verb", "phonetic": "/ˌpʊt ˈɒf/", "definition": "hoãn lại", "example": "We had to put off the trip until spring.", "exampleTrans": "Chúng tôi phải hoãn chuyến đi đến mùa xuân." },
+        { "term": "running late", "partOfSpeech": "phrase", "phonetic": "/ˌrʌnɪŋ ˈleɪt/", "definition": "đang bị muộn", "example": "I'm running late, so please start without me.", "exampleTrans": "Tôi đang bị muộn nên mọi người cứ bắt đầu trước nhé." },
+        { "term": "make it up to you", "partOfSpeech": "phrase", "phonetic": "/ˌmeɪk ɪt ˈʌp tə ju/", "definition": "bù lại cho bạn", "example": "Sorry I missed your birthday. I'll make it up to you.", "exampleTrans": "Xin lỗi vì tôi lỡ sinh nhật bạn. Tôi sẽ bù lại cho bạn." }
+      ]
+    }
+  ]
+}

@@ -110,12 +110,26 @@ describe('the real files', () => {
     },
   );
 
-  it('gives the basic IELTS path 10 topics of 20 to 25 words', () => {
-    const basic = paths.find(({ slug }) => slug === 'ielts-co-ban-theo-chu-de');
-    const sizes = basic?.decks.map(({ cards }) => cards.length) ?? [];
-    expect(sizes).toHaveLength(10);
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(20);
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(25);
+  // [slug, decks, smallest deck, largest deck]
+  it.each([
+    ['ielts-co-ban-theo-chu-de', 10, 20, 25],
+    ['ielts-nang-cao-theo-chu-de', 8, 20, 20],
+    ['cum-tu-writing-task-2', 6, 15, 15],
+    ['speaking-hang-ngay', 6, 15, 15],
+  ])('%s has %i decks of %i to %i cards', (slug, decks, min, max) => {
+    const path = paths.find((p) => p.slug === slug);
+    const sizes = path?.decks.map(({ cards }) => cards.length) ?? [];
+    expect(sizes).toHaveLength(decks);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(min);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(max);
+  });
+
+  it('never teaches the same term in two IELTS paths', () => {
+    const terms = paths
+      .filter(({ group }) => group.startsWith('ielts'))
+      .flatMap(({ decks }) => decks.flatMap(({ cards }) => cards))
+      .map(({ term }) => term.toLowerCase());
+    expect(terms.filter((term, at) => terms.indexOf(term) !== at)).toEqual([]);
   });
 
   it('keeps the ids of the 30 cards already in production', () => {
