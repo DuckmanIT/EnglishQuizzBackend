@@ -27,6 +27,15 @@ export class StudyQueueQueryDto {
   @IsUUID()
   deckId?: string;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Limit to one learning path (its id, not the slug); cannot be combined with deckId',
+  })
+  @IsOptional()
+  @IsUUID()
+  pathId?: string;
+
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
   @IsOptional()
   @Type(() => Number)
@@ -41,6 +50,15 @@ export class CreateSessionDto {
   @IsOptional()
   @IsUUID()
   deckId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Study a whole learning path (its id, not the slug); cannot be combined with deckId',
+  })
+  @IsOptional()
+  @IsUUID()
+  pathId?: string;
 
   @ApiProperty({
     enum: SessionMode,
@@ -310,6 +328,17 @@ export class SessionHistoryItemDto {
 
   @ApiProperty({ type: String, nullable: true })
   deckTitle: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Set when the session covered a whole learning path',
+  })
+  pathId: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  pathTitle: string | null;
 
   @ApiProperty()
   totalCount: number;

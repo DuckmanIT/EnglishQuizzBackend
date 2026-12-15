@@ -40,9 +40,9 @@
 | 0 | Danh sách email được đăng nhập (`AUTH_ALLOWED_EMAILS`) |
 | 1a | `totalCards` trong `/stats/overview` |
 | 1b | Phiên học lưu DB, coin, chế độ `MIXED`, lịch sử luyện tập |
-| 2 | Thư mục, `/public/decks`, upvote |
-| 3 | AI tạo từ (có giới hạn lượt mỗi ngày) |
-| 4 | Lộ trình và script seed (chỉ dùng nguồn có giấy phép mở) |
+| 2 | Lộ trình và script seed (nội dung tự soạn); AI tạo từ (có giới hạn lượt mỗi ngày) |
+| 3 | Thư mục, `/public/decks`, upvote |
+| 4 | Thêm nội dung lộ trình (thêm file seed, không sửa code) |
 | 5 | Không có việc backend (giao diện sáng/tối) |
 | 6 | Xếp hạng tuần, cửa hàng |
 | 7 | Lớp học: chưa thiết kế, cân nhắc bỏ |
@@ -210,6 +210,7 @@ model StudySession {           // một lượt luyện tập
   id           String      @id @default(uuid())
   userId       String
   deckId       String?                      // null nếu học nhiều deck, hoặc deck đã bị xoá
+  pathId       String?                      // có giá trị nếu học cả lộ trình
   mode         SessionMode
   cardIds      String[]
   coinsEarned  Int?                         // 3 số này và completedAt ghi một lần lúc hoàn thành
@@ -219,6 +220,7 @@ model StudySession {           // một lượt luyện tập
   completedAt  DateTime?
   user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
   deck         Deck? @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  path         LearningPath? @relation(fields: [pathId], references: [id], onDelete: SetNull)
   @@index([userId, createdAt])
 }
 
@@ -239,7 +241,11 @@ model LearningPath {           // lộ trình dựng sẵn hoặc do AI tạo
   slug        String  @unique                // "ielts-reading-vocab"
   title       String
   language    String
+  description String?
   level       String?                        // "B2", "N3", "HSK4"…
+  groupId     String  @default("level")      // id trong src/paths/path-groups.ts
+  difficulty  Int     @default(1)            // 1 (dễ) – 5 (khó)
+  position    Int     @default(0)            // thứ tự trong nhóm
   isSystem    Boolean @default(true)
   ownerId     String?                        // khác null nếu là lộ trình AI cá nhân
   items       PathItem[]
@@ -254,7 +260,7 @@ model PathItem {
   @@id([pathId, deckId])
 }
 
-model UserPathEnrollment {
+model UserPathEnrollment {     // có dòng này = user đã ghim lộ trình
   userId    String
   pathId    String
   startedAt DateTime @default(now())
@@ -335,7 +341,7 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
 **Chi tiết đã hiện thực** (`src/study/`):
 - FSRS v6 mặc định của `ts-fsrs`, tỉ lệ nhớ mục tiêu 90%, bật fuzz (xê dịch ngẫu nhiên khoảng ôn để thẻ không dồn cùng ngày). `CardProgress` lưu thêm `scheduledDays`, `learningSteps`; `ReviewLog.prevState` ghi trạng thái trước khi trả lời. Lớp `Scheduler` bọc thư viện, phần còn lại không phụ thuộc kiểu của `ts-fsrs`.
 - **Thẻ mới hôm nay** = số `ReviewLog` có `prevState = NEW` từ 0h theo `timezone` của user. Giới hạn reset lúc nửa đêm giờ địa phương.
-- **Phạm vi hàng đợi:** có `deckId` → deck đó (đọc được, kể cả deck hệ thống, học trực tiếp không cần clone). Không có `deckId` → thẻ đến hạn ở mọi deck đọc được; thẻ mới từ deck của mình và deck đã bắt đầu học.
+- **Phạm vi hàng đợi:** có `deckId` → deck đó (đọc được, kể cả deck hệ thống, học trực tiếp không cần clone). Không có `deckId` → thẻ đến hạn ở mọi deck đọc được; thẻ mới từ deck của mình và deck đã bắt đầu học. Có `pathId` → mọi deck của lộ trình: thẻ đến hạn trước, rồi thẻ mới theo thứ tự deck trong lộ trình; vẫn theo giới hạn thẻ mới mỗi ngày. Gửi cả `deckId` và `pathId` → 400 `STUDY_SCOPE_CONFLICT`.
 - **Ngưỡng trả lời nhanh:** < 3 giây (trắc nghiệm/ghép cặp) → EASY. **Lỗi chính tả cho phép:** 0 ký tự với từ ≤ 4 chữ, 1 với ≤ 8, 2 với dài hơn. Chuẩn hoá Unicode NFC, giữ dấu tiếng Việt ("ban" ≠ "bán").
 - **Câu hỏi theo chế độ** (`POST /study/sessions`, không trả đáp án trừ FLIP):
   - `FLIP`: hiện term, kèm cả thẻ để lật, và `previews` = ngày ôn tiếp theo cho từng nút Again/Hard/Good/Easy.
@@ -346,7 +352,7 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
   - `MIXED` (giao diện gọi là "Hỗn hợp"): mỗi câu một chế độ. Thẻ mới luân phiên FLIP, MULTIPLE_CHOICE; thẻ đã học luân phiên MULTIPLE_CHOICE, TYPE_ANSWER, DICTATION; không có MATCH. Mỗi câu trả `mode` thật của nó; `ReviewLog.mode` cũng ghi chế độ thật.
 - **Phiên học:** `POST /study/sessions` lưu một `StudySession` và trả `id` (`null` khi không có câu hỏi). Gửi `sessionId` kèm mỗi câu trả lời; client không gửi vẫn được chấm như cũ nhưng không có coin. Lỗi: 404 `STUDY_SESSION_NOT_FOUND`, 400 `STUDY_SESSION_MISMATCH` (thẻ ngoài phiên, hoặc sai chế độ), 409 `STUDY_SESSION_COMPLETED`.
 - **Hoàn thành và coin:** `POST /study/sessions/:id/complete` yêu cầu mọi thẻ còn tồn tại trong phiên đã được trả lời (thiếu → 409 `STUDY_SESSION_INCOMPLETE`). Điểm tính theo câu trả lời đầu tiên của mỗi thẻ; trả lời sai vẫn được coin. Mức thưởng: FLIP 5, MULTIPLE_CHOICE 10, MATCH 10, TYPE_ANSWER 10, DICTATION 15, MIXED 20; phiên có n < 5 thẻ được `ceil(mức × n / 5)`. Đánh dấu hoàn thành, ghi sổ và cộng số dư nằm trong một transaction; gọi lại hay gọi đồng thời chỉ cộng một lần và trả đúng kết quả đã lưu.
-- **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó. `deckId` và `deckTitle` là `null` nếu học nhiều deck, deck đã xoá, hoặc chủ deck đã chuyển sang riêng tư.
+- **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó. `deckId` và `deckTitle` là `null` nếu học nhiều deck, deck đã xoá, hoặc chủ deck đã chuyển sang riêng tư. Phiên học cả lộ trình có `pathId` và `pathTitle`.
 - `POST /study/answers` trả `{ correct, rating, expected, distance?, state, due, scheduledDays }`; lỗi `STUDY_RATING_REQUIRED` (FLIP thiếu rating), `STUDY_ANSWER_REQUIRED`, `CARD_NOT_FOUND`.
 
 ---
@@ -403,16 +409,28 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 ### Catalog / Lộ trình
 | Method | Path | Mô tả |
 |---|---|---|
-| GET | `/paths?language=en&level=B2` | Lộ trình dựng sẵn |
-| GET | `/paths/:slug` | Chi tiết lộ trình + danh sách deck |
-| POST | `/paths/:slug/enroll` | Đăng ký học lộ trình |
-| GET | `/public/decks` | Thư viện deck public (tìm kiếm) |
+| GET | `/paths?group=&pinned=` | `{groups, items}`: luôn đủ 8 nhóm kèm số lộ trình, và các lộ trình theo bộ lọc kèm tiến độ của người gọi |
+| GET | `/paths/:slug` | Chi tiết lộ trình + danh sách deck theo thứ tự, kèm tiến độ từng deck |
+| PUT / DELETE | `/paths/:slug/pin` | Ghim / bỏ ghim, gọi lại nhiều lần được (204) |
+| GET | `/public/decks` | Thư viện deck public (tìm kiếm), chưa làm |
+
+- **Nhóm** là danh sách cố định trong `src/paths/path-groups.ts`: Theo level, THPT, IELTS, IELTS Nâng cao, TOEIC, Người nổi tiếng khuyên dùng, Người đi làm & Chuyên ngành, THCS & Tiểu học. Nhóm chưa có lộ trình vẫn được trả về với `pathCount = 0`.
+- **Tiến độ** không lưu riêng mà tính từ `CardProgress`: `progressPercent` = số thẻ đã thuộc (`REVIEW`, khoảng ôn ≥ 21 ngày, cùng định nghĩa với `/stats`) / tổng số thẻ, làm tròn xuống. Mọi deck đều mở, không có khoá PRO.
+- **Học:** từng deck qua `deckId`, cả lộ trình qua `pathId` của `/study/queue` và `/study/sessions`.
+- Lỗi: 404 `PATH_NOT_FOUND`.
+
+**Seed lộ trình** (`npm run db:seed`, mã ở `prisma/seed/`): mỗi file `prisma/seed/paths/*.json` là một lộ trình. Thêm lộ trình là thêm file, không sửa code.
+- ID của lộ trình, deck và thẻ suy ra từ `slug`, `key` của deck và từ, nên chạy lại chỉ cập nhật đúng dòng cũ, không tạo trùng và không mất tiến độ. Đừng đổi `slug` hay `key` sau khi đã seed.
+- Sửa chính tả của một từ: đổi `term` và thêm `"key": "<từ cũ>"` để giữ tiến độ của thẻ đó.
+- Bỏ một từ khỏi file: thẻ bị xoá nếu chưa ai học, còn không thì giữ lại ở cuối deck. Bỏ một deck: deck rời lộ trình nhưng không bị xoá.
+- Mọi file được kiểm tra trước khi ghi. Nội dung phải tự soạn, không chép danh sách từ hay câu ví dụ từ nguồn có bản quyền.
+- Không chạy tự động khi deploy. Script từ chối database không ở máy nếu thiếu `--allow-remote`.
 
 ### Study
 | Method | Path | Mô tả |
 |---|---|---|
-| GET | `/study/queue?deckId=&limit=` | Thẻ cần học hôm nay (ôn + mới) |
-| POST | `/study/sessions` | Bắt đầu phiên học `{deckId, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
+| GET | `/study/queue?deckId=&pathId=&limit=` | Thẻ cần học hôm nay (ôn + mới) |
+| POST | `/study/sessions` | Bắt đầu phiên học `{deckId? \| pathId?, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
 | GET | `/study/sessions?limit=` | Lịch sử luyện tập: các phiên đã hoàn thành (limit 1–50, mặc định 20) |
 | POST | `/study/sessions/:id/complete` | Hoàn thành phiên, nhận coin |
 | POST | `/study/answers` | Gửi câu trả lời `{cardId, mode, sessionId?, rating? , answer?, durationMs}` → kết quả đúng/sai + lịch ôn mới |
@@ -555,7 +573,7 @@ Khi có nhiều người dùng: chuyển Postgres sang AWS RDS / DigitalOcean n�
 - **Config:** `.env` validate khi khởi động (`DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_*`, `GOOGLE_CLIENT_ID`, `AUTH_ALLOWED_EMAILS`, `APPLE_*`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_*`, `CORS_ORIGINS`, `AI_PROVIDER`, `AI_API_KEY`…).
 - **Reverse proxy:** nền tảng hosting đứng trước app, nên bật `trust proxy` để rate limit lấy đúng IP người dùng.
 - **Dev:** `docker-compose` gồm Postgres + Redis + MinIO.
-- **Seed:** script import các lộ trình dựng sẵn (IELTS, TOEIC…) từ file JSON/CSV.
+- **Seed:** `npm run db:seed` nạp các lộ trình dựng sẵn từ file JSON (xem mục 5, Catalog / Lộ trình).
 - **Log:** `pino` (nestjs-pino), có request id.
 - **Test:** unit cho SRS/chấm dictation; e2e bằng Supertest với Postgres test container.
 - **CI:** lint + typecheck + test + `prisma migrate diff` kiểm tra migration.
@@ -567,6 +585,6 @@ Khi có nhiều người dùng: chuyển Postgres sang AWS RDS / DigitalOcean n�
 1. Thị trường mục tiêu: chỉ người Việt học tiếng Anh (như tên repo "EnglishQuizz") hay nhiều ngôn ngữ? Ảnh hưởng tới `frontLang/backLang` và dữ liệu seed.
 2. ~~Client: web, mobile, hay cả hai?~~ → Web (Next.js). Tạm bỏ IAP Apple/Google; đăng nhập Apple chỉ làm nếu cần.
 3. Cổng thanh toán: VNPay, MoMo, Stripe hay chỉ IAP?
-4. Nguồn dữ liệu cho lộ trình dựng sẵn (bản quyền nội dung Vocabulary in Use, TOEIC… cần lưu ý).
+4. ~~Nguồn dữ liệu cho lộ trình dựng sẵn?~~ → Tự soạn, không chép từ sách hay trang khác.
 5. TTS phát âm: dùng dịch vụ nào (Google TTS, Azure, ElevenLabs) và cache audio thế nào.
 6. Có cần đăng nhập email/mật khẩu ngoài Google/Apple không?

@@ -14,6 +14,7 @@ import type {
   Prisma,
 } from '../generated/prisma/client.js';
 import type { StudyMode } from '../generated/prisma/enums.js';
+import { pathNotFound } from '../paths/paths.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { gradeChoice, gradeTyped, normalizeAnswer } from './answer-check.js';
 import { startOfDayInTimeZone } from './day.js';
@@ -45,6 +46,12 @@ interface Queue {
   newRemainingToday: number;
 }
 
+/** What to study: one deck, one learning path, or (neither) everything the user studies. */
+interface Scope {
+  deckId?: string;
+  pathId?: string;
+}
+
 const MULTIPLE_CHOICE_OPTIONS = 4;
 
 @Injectable()
@@ -59,7 +66,7 @@ export class StudyService {
     user: AuthUser,
     query: StudyQueueQueryDto,
   ): Promise<StudyQueueDto> {
-    const queue = await this.buildQueue(user, query.deckId, query.limit);
+    const queue = await this.buildQueue(user, query, query.limit);
     return {
       items: queue.entries.map(({ card, progress }) => ({
         card: toCardDto(card),
@@ -76,7 +83,7 @@ export class StudyService {
     user: AuthUser,
     dto: CreateSessionDto,
   ): Promise<StudySessionDto> {
-    const { entries } = await this.buildQueue(user, dto.deckId, dto.limit);
+    const { entries } = await this.buildQueue(user, dto, dto.limit);
     const now = new Date();
     const modes = questionModes(
       dto.mode,
@@ -152,6 +159,7 @@ export class StudyService {
           data: {
             userId: user.id,
             deckId: dto.deckId,
+            pathId: dto.pathId,
             mode: dto.mode,
             cardIds: questions.map(({ cardId }) => cardId),
           },
@@ -300,22 +308,37 @@ export class StudyService {
 
   /**
    * Due reviews (oldest first), then new cards up to the daily new-card allowance.
-   * With a deckId: that deck (must be readable). Without: due cards from any readable deck,
-   * new cards from my own decks and decks I've started studying.
+   * With a deckId: that deck (must be readable). With a pathId: the decks of that path, new cards in
+   * path order. With neither: due cards from any readable deck, new cards from my own decks and decks
+   * I've started studying.
    */
   private async buildQueue(
     user: AuthUser,
-    deckId: string | undefined,
+    { deckId, pathId }: Scope,
     limit: number,
   ): Promise<Queue> {
+    if (deckId && pathId) {
+      throw new BadRequestException({
+        code: 'STUDY_SCOPE_CONFLICT',
+        message: 'Send either deckId or pathId, not both',
+      });
+    }
     if (deckId) await this.decks.findReadable(user, deckId);
+    if (pathId) await this.checkPath(pathId);
     const now = new Date();
 
     const dueWhere: Prisma.CardProgressWhereInput = {
       userId: user.id,
       state: { not: 'NEW' },
       due: { lte: now },
-      card: deckId ? { deckId } : { deck: readableDeck(user.id) },
+      card: deckId
+        ? { deckId }
+        : {
+            deck: {
+              ...readableDeck(user.id),
+              pathItems: pathId ? { some: { pathId } } : undefined,
+            },
+          },
     };
     const [due, dueCount, newRemainingToday] = await Promise.all([
       this.prisma.cardProgress.findMany({
@@ -329,9 +352,11 @@ export class StudyService {
     ]);
 
     const newTake = Math.min(newRemainingToday, limit - due.length);
-    const fresh =
-      newTake > 0
-        ? await this.prisma.card.findMany({
+    let fresh: CardWithDeck[] = [];
+    if (newTake > 0) {
+      fresh = pathId
+        ? await this.newPathCards(user, pathId, newTake)
+        : await this.prisma.card.findMany({
             where: {
               progress: { none: { userId: user.id } },
               ...(deckId ? { deckId } : { deck: studiedDeck(user.id) }),
@@ -339,8 +364,8 @@ export class StudyService {
             include: { deck: true },
             orderBy: [{ deck: { createdAt: 'asc' } }, { position: 'asc' }],
             take: newTake,
-          })
-        : [];
+          });
+    }
 
     return {
       entries: [
@@ -350,6 +375,39 @@ export class StudyService {
       dueCount,
       newRemainingToday,
     };
+  }
+
+  private async checkPath(pathId: string): Promise<void> {
+    const path = await this.prisma.learningPath.findFirst({
+      where: { id: pathId, isSystem: true },
+      select: { id: true },
+    });
+    if (!path) throw pathNotFound();
+  }
+
+  /** Cards of the path never studied, deck by deck in path order, which Prisma can't sort by. */
+  private async newPathCards(
+    user: AuthUser,
+    pathId: string,
+    take: number,
+  ): Promise<CardWithDeck[]> {
+    const items = await this.prisma.pathItem.findMany({
+      where: { pathId, deck: readableDeck(user.id) },
+      orderBy: [{ position: 'asc' }, { deckId: 'asc' }],
+      select: { deckId: true },
+    });
+    const cards: CardWithDeck[] = [];
+    for (const { deckId } of items) {
+      if (cards.length >= take) break;
+      const found = await this.prisma.card.findMany({
+        where: { deckId, progress: { none: { userId: user.id } } },
+        include: { deck: true },
+        orderBy: { position: 'asc' },
+        take: take - cards.length,
+      });
+      cards.push(...found);
+    }
+    return cards;
   }
 
   private async newRemainingToday(user: AuthUser): Promise<number> {

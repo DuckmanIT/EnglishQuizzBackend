@@ -256,6 +256,7 @@ model StudySession {
   id           String      @id @default(uuid()) @db.Uuid
   userId       String      @db.Uuid
   deckId       String?     @db.Uuid // null = across decks
+  pathId       String?     @db.Uuid // set when the session covers a whole learning path
   mode         SessionMode
   cardIds      String[]    @db.Uuid
   // Set once, on completion, so the history doesn't change when cards are deleted later.
@@ -267,6 +268,7 @@ model StudySession {
 
   user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   deck       Deck?            @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  path       LearningPath?    @relation(fields: [pathId], references: [id], onDelete: SetNull)
   reviewLogs ReviewLog[]
   coin       CoinTransaction?
 
@@ -295,6 +297,9 @@ model LearningPath {
   description String?
   language    String
   level       String? // "B2", "N3", "HSK4"…
+  groupId     String   @default("level") // one of PATH_GROUPS (src/paths/path-groups.ts)
+  difficulty  Int      @default(1) // 1 (easiest) to 5
+  position    Int      @default(0) // order within the group
   isSystem    Boolean  @default(true)
   ownerId     String?  @db.Uuid // set for AI-personalized paths
   createdAt   DateTime @default(now())
@@ -302,6 +307,8 @@ model LearningPath {
   owner       User?                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   items       PathItem[]
   enrollments UserPathEnrollment[]
+
+  studySessions StudySession[]
 
   @@index([language, level])
 }
@@ -317,6 +324,7 @@ model PathItem {
   @@id([pathId, deckId])
 }
 
+// A row means the user pinned the path.
 model UserPathEnrollment {
   userId    String   @db.Uuid
   pathId    String   @db.Uuid
