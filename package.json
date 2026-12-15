@@ -29,11 +29,11 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
-    "@nestjs/common": "^12.0.1",
+    "@nestjs/common": "^12.3.3",
     "@nestjs/config": "^12.0.1",
-    "@nestjs/core": "^12.0.1",
+    "@nestjs/core": "^12.3.3",
     "@nestjs/jwt": "^12.0.2",
-    "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/platform-express": "^12.3.3",
     "@nestjs/swagger": "^12.0.2",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
@@ -54,7 +54,7 @@
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
     "@nestjs/schematics": "^12.0.0",
-    "@nestjs/testing": "^12.0.1",
+    "@nestjs/testing": "^12.3.3",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
