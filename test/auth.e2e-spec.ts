@@ -57,6 +57,7 @@ describe('Auth & /me (e2e)', () => {
           avatarUrl: 'https://example.com/avatar.png',
           nativeLang: 'vi',
           role: 'USER',
+          coinBalance: 0,
           plan: 'FREE',
           planExpiresAt: null,
         },
@@ -165,6 +166,7 @@ describe('Auth & /me (e2e)', () => {
         targetLangs: ['en', 'ja'],
         timezone: 'Europe/Paris',
         dailyNewLimit: 30,
+        coinBalance: 0,
       });
     });
 
@@ -173,6 +175,7 @@ describe('Auth & /me (e2e)', () => {
       [{ dailyNewLimit: 1000 }],
       [{ targetLangs: ['english'] }],
       [{ role: 'ADMIN' }], // not a writable field
+      [{ coinBalance: 9999 }],
     ])('rejects invalid update %j', async (payload) => {
       const { accessToken } = await login();
       await http()

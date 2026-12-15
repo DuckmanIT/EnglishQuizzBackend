@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,6 +29,8 @@ import type {
   SubmitAnswerDto,
 } from './dto/study.dto.js';
 import { Scheduler } from './scheduler.js';
+import { questionModes } from './session-rules.js';
+import { sessionNotFound } from './study-sessions.service.js';
 
 type CardWithDeck = Card & { deck: Deck };
 
@@ -75,65 +78,89 @@ export class StudyService {
   ): Promise<StudySessionDto> {
     const { entries } = await this.buildQueue(user, dto.deckId, dto.limit);
     const now = new Date();
-    const distractors =
-      dto.mode === 'MULTIPLE_CHOICE'
-        ? await this.distractorPools(entries)
-        : new Map();
+    const modes = questionModes(
+      dto.mode,
+      entries.map(({ progress }) => ({ isNew: !progress })),
+    );
+    const distractors = await this.distractorPools(
+      entries.filter((_, i) => modes[i] === 'MULTIPLE_CHOICE'),
+    );
 
-    const questions = entries.map(({ card, progress }): SessionQuestionDto => {
-      const base = { cardId: card.id, deckId: card.deckId, isNew: !progress };
-      const termPrompt = {
-        text: card.term,
-        phonetic: card.phonetic ?? undefined,
-        audioUrl: card.audioUrl ?? undefined,
-        lang: card.deck.frontLang,
-      };
-      switch (dto.mode) {
-        case 'FLIP':
-          return {
-            ...base,
-            prompt: termPrompt,
-            card: toCardDto(card),
-            previews: this.scheduler.preview(
-              progress ?? this.scheduler.initial(now),
-              now,
-            ),
-          };
-        case 'MULTIPLE_CHOICE':
-          return {
-            ...base,
-            prompt: termPrompt,
-            choices: buildChoices(
-              card.definition,
-              distractors.get(card.deckId) ?? [],
-            ),
-          };
-        case 'MATCH':
-          return { ...base, prompt: termPrompt };
-        case 'TYPE_ANSWER':
-          return {
-            ...base,
-            prompt: {
-              text: card.definition,
-              imageUrl: card.imageUrl ?? undefined,
-            },
-            answerLength: [...card.term].length,
-          };
-        case 'DICTATION':
-          return {
-            ...base,
-            prompt: {
-              text: card.definition, // shown as a hint
-              audioUrl: card.audioUrl ?? undefined,
-              speakText: card.audioUrl ? undefined : card.term,
-              lang: card.deck.frontLang,
-            },
-            answerLength: [...card.term].length,
-          };
-      }
-    });
+    const questions = entries.map(
+      ({ card, progress }, i): SessionQuestionDto => {
+        const mode = modes[i];
+        const base = {
+          mode,
+          cardId: card.id,
+          deckId: card.deckId,
+          isNew: !progress,
+        };
+        const termPrompt = {
+          text: card.term,
+          phonetic: card.phonetic ?? undefined,
+          audioUrl: card.audioUrl ?? undefined,
+          lang: card.deck.frontLang,
+        };
+        switch (mode) {
+          case 'FLIP':
+            return {
+              ...base,
+              prompt: termPrompt,
+              card: toCardDto(card),
+              previews: this.scheduler.preview(
+                progress ?? this.scheduler.initial(now),
+                now,
+              ),
+            };
+          case 'MULTIPLE_CHOICE':
+            return {
+              ...base,
+              prompt: termPrompt,
+              choices: buildChoices(
+                card.definition,
+                distractors.get(card.deckId) ?? [],
+              ),
+            };
+          case 'MATCH':
+            return { ...base, prompt: termPrompt };
+          case 'TYPE_ANSWER':
+            return {
+              ...base,
+              prompt: {
+                text: card.definition,
+                imageUrl: card.imageUrl ?? undefined,
+              },
+              answerLength: [...card.term].length,
+            };
+          case 'DICTATION':
+            return {
+              ...base,
+              prompt: {
+                text: card.definition, // shown as a hint
+                audioUrl: card.audioUrl ?? undefined,
+                speakText: card.audioUrl ? undefined : card.term,
+                lang: card.deck.frontLang,
+              },
+              answerLength: [...card.term].length,
+            };
+        }
+      },
+    );
+
+    const session = questions.length
+      ? await this.prisma.studySession.create({
+          data: {
+            userId: user.id,
+            deckId: dto.deckId,
+            mode: dto.mode,
+            cardIds: questions.map(({ cardId }) => cardId),
+          },
+          select: { id: true },
+        })
+      : null;
 
     return {
+      id: session?.id ?? null,
       mode: dto.mode,
       questions,
       matchChoices:
@@ -158,10 +185,19 @@ export class StudyService {
       });
     }
 
+    if (dto.sessionId) await this.checkSession(user, dto.sessionId, dto);
+
     const { expected, graded } = gradeAnswer(card, dto);
     const now = new Date();
 
     const next = await this.prisma.$transaction(async (tx) => {
+      if (dto.sessionId) {
+        // The shared lock keeps the session from being completed until this answer is saved.
+        const open = await tx.$queryRaw<unknown[]>`
+          SELECT id FROM "StudySession"
+          WHERE id = ${dto.sessionId}::uuid AND "completedAt" IS NULL FOR SHARE`;
+        if (open.length === 0) throw sessionCompleted();
+      }
       const key = { userId_cardId: { userId: user.id, cardId: card.id } };
       const current =
         (await tx.cardProgress.findUnique({ where: key })) ??
@@ -177,6 +213,7 @@ export class StudyService {
         data: {
           userId: user.id,
           cardId: card.id,
+          sessionId: dto.sessionId,
           mode: dto.mode,
           prevState: current.state,
           rating: graded.rating,
@@ -198,6 +235,27 @@ export class StudyService {
       due: next.due,
       scheduledDays: next.scheduledDays,
     };
+  }
+
+  private async checkSession(
+    user: AuthUser,
+    sessionId: string,
+    answer: { cardId: string; mode: StudyMode },
+  ): Promise<void> {
+    const session = await this.prisma.studySession.findFirst({
+      where: { id: sessionId, userId: user.id },
+    });
+    if (!session) throw sessionNotFound();
+    if (
+      !session.cardIds.includes(answer.cardId) ||
+      (session.mode !== 'MIXED' && session.mode !== answer.mode)
+    ) {
+      throw new BadRequestException({
+        code: 'STUDY_SESSION_MISMATCH',
+        message: 'This card or mode does not belong to the study session',
+      });
+    }
+    if (session.completedAt) throw sessionCompleted();
   }
 
   async summary(user: AuthUser): Promise<StudySummaryDto> {
@@ -324,6 +382,13 @@ export class StudyService {
     );
     return new Map(pools);
   }
+}
+
+function sessionCompleted() {
+  return new ConflictException({
+    code: 'STUDY_SESSION_COMPLETED',
+    message: 'This study session is already completed',
+  });
 }
 
 function gradeAnswer(card: Card, dto: SubmitAnswerDto) {

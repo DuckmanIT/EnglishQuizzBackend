@@ -29,6 +29,9 @@ export class MeDto {
   @ApiProperty({ example: 20 })
   dailyNewLimit: number;
 
+  @ApiProperty({ example: 135, description: 'Coins earned minus coins spent' })
+  coinBalance: number;
+
   @ApiProperty({ enum: Plan, enumName: 'Plan' })
   plan: Plan;
 

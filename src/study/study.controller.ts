@@ -4,12 +4,15 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
+  ParseUUIDPipe,
   Post,
   Query,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiConflictResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
@@ -17,20 +20,27 @@ import {
 import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import {
   AnswerResultDto,
+  CompleteSessionDto,
   CreateSessionDto,
+  SessionHistoryDto,
+  SessionHistoryQueryDto,
   StudyQueueDto,
   StudyQueueQueryDto,
   StudySessionDto,
   StudySummaryDto,
   SubmitAnswerDto,
 } from './dto/study.dto.js';
+import { StudySessionsService } from './study-sessions.service.js';
 import { StudyService } from './study.service.js';
 
 @ApiTags('study')
 @ApiBearerAuth()
 @Controller('study')
 export class StudyController {
-  constructor(private readonly study: StudyService) {}
+  constructor(
+    private readonly study: StudyService,
+    private readonly sessions: StudySessionsService,
+  ) {}
 
   @Get('summary')
   @ApiOkResponse({
@@ -66,13 +76,45 @@ export class StudyController {
     return this.study.createSession(user, dto);
   }
 
+  @Get('sessions')
+  @ApiOkResponse({
+    type: SessionHistoryDto,
+    description: 'My completed sessions, latest first',
+  })
+  sessionHistory(
+    @CurrentUser() user: AuthUser,
+    @Query() query: SessionHistoryQueryDto,
+  ): Promise<SessionHistoryDto> {
+    return this.sessions.history(user, query);
+  }
+
+  @Post('sessions/:id/complete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({
+    type: CompleteSessionDto,
+    description:
+      'Awards the coins once every card of the session is answered. Repeating the call returns the same result without paying again.',
+  })
+  @ApiNotFoundResponse({ description: 'STUDY_SESSION_NOT_FOUND' })
+  @ApiConflictResponse({ description: 'STUDY_SESSION_INCOMPLETE' })
+  completeSession(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CompleteSessionDto> {
+    return this.sessions.complete(user, id);
+  }
+
   @Post('answers')
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: AnswerResultDto })
   @ApiBadRequestResponse({
-    description: 'STUDY_RATING_REQUIRED | STUDY_ANSWER_REQUIRED',
+    description:
+      'STUDY_RATING_REQUIRED | STUDY_ANSWER_REQUIRED | STUDY_SESSION_MISMATCH',
   })
-  @ApiNotFoundResponse({ description: 'CARD_NOT_FOUND' })
+  @ApiNotFoundResponse({
+    description: 'CARD_NOT_FOUND | STUDY_SESSION_NOT_FOUND',
+  })
+  @ApiConflictResponse({ description: 'STUDY_SESSION_COMPLETED' })
   submitAnswer(
     @CurrentUser() user: AuthUser,
     @Body() dto: SubmitAnswerDto,
