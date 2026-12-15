@@ -9,9 +9,11 @@ import { DecksModule } from './decks/decks.module.js';
 import { FoldersModule } from './folders/folders.module.js';
 import { validateEnv, type Env } from './config/env.js';
 import { HealthController } from './health/health.controller.js';
+import { LeaderboardModule } from './leaderboard/leaderboard.module.js';
 import { PathsModule } from './paths/paths.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { ShopModule } from './shop/shop.module.js';
 import { StatsModule } from './stats/stats.module.js';
 import { StudyModule } from './study/study.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -48,6 +50,8 @@ import { UsersModule } from './users/users.module.js';
     PathsModule,
     StatsModule,
     AiModule,
+    ShopModule,
+    LeaderboardModule,
   ],
   controllers: [HealthController],
 })

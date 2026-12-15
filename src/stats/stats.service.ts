@@ -19,7 +19,8 @@ import type {
   PracticeStatsDto,
   PracticeStatsQueryDto,
 } from './dto/stats.dto.js';
-import { computeStreaks } from './streak.js';
+import { computeStreaks, SHIELD_DAYS } from './streak.js';
+import { StudyCalendarService } from './study-calendar.service.js';
 
 /** A card counts as well known once its review interval reaches this many days (Anki's "mature"). */
 export const MATURE_INTERVAL_DAYS = 21;
@@ -32,7 +33,10 @@ const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
 @Injectable()
 export class StatsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly calendar: StudyCalendarService,
+  ) {}
 
   async overview(user: AuthUser): Promise<OverviewDto> {
     const timezone = await this.timezone(user);
@@ -40,7 +44,7 @@ export class StatsService {
     const today = localDate(now, timezone);
     const since30d = new Date(now.getTime() - 30 * 86_400_000);
 
-    const [cards, totalCards, totalReviews, reviewsToday, accuracy, studyDays] =
+    const [cards, totalCards, totalReviews, reviewsToday, accuracy, calendar] =
       await Promise.all([
         this.prisma.$queryRaw<
           { studied: bigint; learning: bigint; mature: bigint; due: bigint }[]
@@ -66,16 +70,13 @@ export class StatsService {
           orderBy: { correct: 'asc' },
           _count: { _all: true },
         }),
-        this.prisma.$queryRaw<{ day: string }[]>`
-        SELECT DISTINCT to_char(("reviewedAt" AT TIME ZONE 'UTC') AT TIME ZONE ${timezone}, 'YYYY-MM-DD') AS day
-        FROM "ReviewLog" WHERE "userId" = ${user.id}::uuid
-        ORDER BY day`,
+        this.calendar.forUser(user.id, now),
       ]);
 
     const correct = accuracy.find((row) => row.correct)?._count._all ?? 0;
     const answered = accuracy.reduce((sum, row) => sum + row._count._all, 0);
-    const days = studyDays.map((row) => row.day);
-    const streaks = computeStreaks(days, today);
+    const { studyDays, shieldedDays } = calendar;
+    const streaks = computeStreaks(studyDays, today, shieldedDays);
     const [counts] = cards;
 
     return {
@@ -89,7 +90,10 @@ export class StatsService {
       accuracy30d: answered ? round3(correct / answered) : null,
       currentStreak: streaks.current,
       longestStreak: streaks.longest,
-      studiedToday: days.at(-1) === today,
+      shieldedDays: shieldedDays.filter(
+        (day) => daysBetween(day, today) < SHIELD_DAYS,
+      ),
+      studiedToday: studyDays.at(-1) === today,
     };
   }
 
