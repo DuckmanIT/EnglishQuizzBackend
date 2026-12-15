@@ -444,6 +444,8 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | DELETE | `/me` | Xoá tài khoản |
 | GET / PATCH | `/me/settings` | Cài đặt luyện tập: âm thanh, giờ mỗi câu, tự chuyển câu (`src/settings/`) |
 
+- **Hồ sơ trong `/me/settings`** (`src/settings/`): ngày thi (`examDate`, `examName`), giọng và tốc độ đọc (`speechVoice`, `speechRate`). `daysUntilExam` chỉ để đọc, đếm từ hôm nay theo múi giờ của user. Gửi chuỗi rỗng cho `examName` hay `speechVoice` cũng là xoá.
+
 ### Decks & Cards
 | Method | Path | Mô tả |
 |---|---|---|

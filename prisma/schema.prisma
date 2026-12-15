@@ -156,6 +156,11 @@ model UserSettings {
   autoAdvanceDelayMs Int      @default(1500)
   updatedAt          DateTime @updatedAt
 
+  examDate    DateTime? @db.Date
+  examName    String?
+  speechVoice String? // a browser voice name; may not exist on another device. null = automatic
+  speechRate  Float     @default(1) // 0.5–1.5
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
