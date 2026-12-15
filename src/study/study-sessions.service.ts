@@ -12,7 +12,8 @@ import type {
   SessionHistoryDto,
   SessionHistoryQueryDto,
 } from './dto/study.dto.js';
-import { sessionReward } from './session-rules.js';
+import { startOfDayInTimeZone } from './day.js';
+import { PRACTICE_DAILY_COINS, sessionReward } from './session-rules.js';
 
 /** Finished sessions: the coin reward and the practice history. */
 @Injectable()
@@ -41,19 +42,29 @@ export class StudySessionsService {
       }
 
       const { totalCount, correctCount } = await this.score(tx, session);
-      const coinsEarned = sessionReward(session.mode, session.cardIds.length);
+      const reward = sessionReward(session.mode, session.cardIds.length);
+      const coinsEarned = session.isPractice
+        ? Math.min(reward, await this.practiceCoinsLeft(tx, user.id))
+        : reward;
       const completed = await tx.studySession.update({
         where: { id },
-        data: { coinsEarned, totalCount, correctCount },
-      });
-      await tx.coinTransaction.create({
         data: {
-          userId: user.id,
-          amount: coinsEarned,
-          reason: 'STUDY_SESSION',
-          sessionId: id,
+          coinsEarned,
+          totalCount,
+          correctCount,
+          coinsCapped: coinsEarned < reward,
         },
       });
+      if (coinsEarned > 0) {
+        await tx.coinTransaction.create({
+          data: {
+            userId: user.id,
+            amount: coinsEarned,
+            reason: 'STUDY_SESSION',
+            sessionId: id,
+          },
+        });
+      }
       const { coinBalance } = await tx.user.update({
         where: { id: user.id },
         data: { coinBalance: { increment: coinsEarned } },
@@ -89,6 +100,24 @@ export class StudySessionsService {
         };
       }),
     };
+  }
+
+  /** What free practice can still earn today. Locks the user, so sessions finishing together add up. */
+  private async practiceCoinsLeft(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<number> {
+    const [{ timezone }] = await tx.$queryRaw<{ timezone: string }[]>`
+      SELECT timezone FROM "User" WHERE id = ${userId}::uuid FOR UPDATE`;
+    const { _sum } = await tx.studySession.aggregate({
+      where: {
+        userId,
+        isPractice: true,
+        completedAt: { gte: startOfDayInTimeZone(new Date(), timezone) },
+      },
+      _sum: { coinsEarned: true },
+    });
+    return Math.max(PRACTICE_DAILY_COINS - (_sum.coinsEarned ?? 0), 0);
   }
 
   /** Counts the cards that still exist, by the first answer given to each; all must be answered. */
@@ -145,5 +174,10 @@ function toCompleteDto(
   session: StudySession,
   coinBalance: number,
 ): CompleteSessionDto {
-  return { sessionId: session.id, coinBalance, ...storedResult(session) };
+  return {
+    sessionId: session.id,
+    coinBalance,
+    coinsCapped: session.coinsCapped,
+    ...storedResult(session),
+  };
 }

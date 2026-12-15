@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { paginationArgs } from '../common/pagination.js';
-import { containsText } from '../common/search.js';
+import { textSearch } from '../common/search.js';
 import type { Deck, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { publicUserSelect, toPublicUser } from '../users/public-user.js';
@@ -49,7 +49,7 @@ export class DecksService {
       ownerId: user.id,
       folderId,
       frontLang: query.frontLang,
-      title: query.q ? containsText(query.q) : undefined,
+      ...(query.q ? textSearch(query.q, ['title']) : {}),
     };
     const [decks, total] = await this.prisma.$transaction([
       this.prisma.deck.findMany({

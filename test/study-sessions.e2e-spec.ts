@@ -147,7 +147,12 @@ describe('Study sessions and coins (e2e)', () => {
     it('returns id null and stores nothing when there is nothing to study', async () => {
       const deck = await deckWith(alice.userId, 0);
       const session = await start({ deckId: deck.id, mode: 'MIXED' });
-      expect(session).toEqual({ id: null, mode: 'MIXED', questions: [] });
+      expect(session).toEqual({
+        id: null,
+        mode: 'MIXED',
+        isPractice: false,
+        questions: [],
+      });
       expect(await t.prisma.studySession.count()).toBe(0);
     });
 
@@ -299,6 +304,7 @@ describe('Study sessions and coins (e2e)', () => {
       expect(res.body).toEqual({
         sessionId: session.id,
         coinsEarned: 5,
+        coinsCapped: false,
         coinBalance: 5,
         correctCount: 5,
         totalCount: 5,

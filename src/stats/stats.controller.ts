@@ -12,6 +12,8 @@ import {
   HeatmapDto,
   HeatmapQueryDto,
   OverviewDto,
+  PracticeStatsDto,
+  PracticeStatsQueryDto,
 } from './dto/stats.dto.js';
 import { StatsService } from './stats.service.js';
 
@@ -26,6 +28,18 @@ export class StatsController {
   @ApiOkResponse({ type: OverviewDto })
   overview(@CurrentUser() user: AuthUser): Promise<OverviewDto> {
     return this.stats.overview(user);
+  }
+
+  @Get('practice')
+  @ApiOkResponse({
+    type: PracticeStatsDto,
+    description: 'Results of my completed sessions',
+  })
+  practice(
+    @CurrentUser() user: AuthUser,
+    @Query() query: PracticeStatsQueryDto,
+  ): Promise<PracticeStatsDto> {
+    return this.stats.practice(user, query);
   }
 
   @Get('heatmap')

@@ -19,7 +19,7 @@ export class UsersService {
       where: { id: userId },
       ...withSubscription,
     });
-    if (!user) throw this.userGone();
+    if (!user) throw userGone();
     return toMeDto(user);
   }
 
@@ -32,7 +32,7 @@ export class UsersService {
       });
       return toMeDto(user);
     } catch (error) {
-      if (isRecordNotFound(error)) throw this.userGone();
+      if (isRecordNotFound(error)) throw userGone();
       throw error;
     }
   }
@@ -41,14 +41,14 @@ export class UsersService {
   async deleteMe(userId: string): Promise<void> {
     await this.prisma.user.deleteMany({ where: { id: userId } });
   }
+}
 
-  // The access token outlived the account (deleted within the token's TTL).
-  private userGone() {
-    return new UnauthorizedException({
-      code: 'AUTH_USER_NOT_FOUND',
-      message: 'User no longer exists',
-    });
-  }
+/** The access token outlived the account (deleted within the token's TTL). */
+export function userGone() {
+  return new UnauthorizedException({
+    code: 'AUTH_USER_NOT_FOUND',
+    message: 'User no longer exists',
+  });
 }
 
 export function toMeDto(user: UserWithSubscription): MeDto {

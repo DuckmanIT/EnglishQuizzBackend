@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -45,6 +46,9 @@ export class StudyQueueQueryDto {
   limit: number = 20;
 }
 
+export const STUDY_POOLS = ['QUEUE', 'ALL'] as const;
+export type StudyPool = (typeof STUDY_POOLS)[number];
+
 export class CreateSessionDto {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -69,12 +73,57 @@ export class CreateSessionDto {
   @IsEnum(SessionMode)
   mode: SessionMode;
 
+  @ApiPropertyOptional({
+    enum: STUDY_POOLS,
+    enumName: 'StudyPool',
+    default: 'QUEUE',
+    description:
+      'QUEUE: due words, then new ones within the daily limit. ALL: free practice on every word in scope: due, then studied (random order), then new ones',
+  })
+  @IsOptional()
+  @IsIn(STUDY_POOLS)
+  pool?: StudyPool;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'One of my older sessions: practise the same words again. Cannot be combined with deckId, pathId, pool or limit',
+  })
+  @IsOptional()
+  @IsUUID()
+  replayOf?: string;
+
+  // No initializer: the service has to know whether it was sent.
   @ApiPropertyOptional({ minimum: 1, maximum: 50, default: 20 })
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(50)
-  limit: number = 20;
+  limit?: number;
+}
+
+export class RequestHintDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  sessionId: string;
+
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  cardId: string;
+}
+
+export class HintDto {
+  @ApiProperty({
+    example: 'ca____ _________',
+    description: 'The answer with every letter not revealed yet as "_"',
+  })
+  hint: string;
+
+  @ApiProperty()
+  used: number;
+
+  @ApiProperty()
+  remaining: number;
 }
 
 export class SubmitAnswerDto {
@@ -232,7 +281,8 @@ export class SessionQuestionDto {
 
   @ApiPropertyOptional({
     type: RatingPreviewDto,
-    description: 'FLIP only: next due date for each rating button',
+    description:
+      'FLIP only: next due date for each rating button; absent when the answer will not change the schedule',
   })
   previews?: RatingPreviewDto;
 
@@ -248,6 +298,21 @@ export class SessionQuestionDto {
       'TYPE_ANSWER / DICTATION only: number of characters in the expected answer',
   })
   answerLength?: number;
+
+  @ApiPropertyOptional({
+    example: '______ _________',
+    description:
+      'TYPE_ANSWER / DICTATION only: the expected answer with every letter as "_"',
+  })
+  pattern?: string;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 3,
+    description:
+      'TYPE_ANSWER / DICTATION only: hints available from POST /study/hints',
+  })
+  maxHints?: number;
 }
 
 export class StudySessionDto {
@@ -262,6 +327,12 @@ export class StudySessionDto {
 
   @ApiProperty({ enum: SessionMode, enumName: 'SessionMode' })
   mode: SessionMode;
+
+  @ApiProperty({
+    description:
+      'Free practice (pool ALL or a replay): words not due yet keep their schedule, and coins have a daily limit',
+  })
+  isPractice: boolean;
 
   @ApiProperty({ type: [SessionQuestionDto] })
   questions: SessionQuestionDto[];
@@ -280,6 +351,11 @@ export class CompleteSessionDto {
 
   @ApiProperty({ example: 20 })
   coinsEarned: number;
+
+  @ApiProperty({
+    description: 'Fewer coins because the daily practice limit was reached',
+  })
+  coinsCapped: boolean;
 
   @ApiProperty({ example: 135, description: 'My balance now' })
   coinBalance: number;
@@ -376,6 +452,12 @@ export class AnswerResultDto {
     description: 'Typed modes: edit distance to the expected answer',
   })
   distance?: number;
+
+  @ApiProperty({
+    description:
+      'false: free practice on a word not due yet; state, due and scheduledDays are its unchanged schedule',
+  })
+  rescheduled: boolean;
 
   @ApiProperty({ enum: CardState, enumName: 'CardState' })
   state: CardState;
