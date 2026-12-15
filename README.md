@@ -18,6 +18,7 @@ npm install                 # cài package và sinh Prisma Client
 cp .env.example .env        # chỉnh nếu cần
 docker compose up -d        # Postgres :5432, Redis :6379
 npm run db:migrate          # tạo/áp dụng migration
+npm run db:seed             # nạp các lộ trình dựng sẵn
 npm run start:dev           # http://localhost:4000
 ```
 
@@ -38,6 +39,18 @@ npm run start:dev           # http://localhost:4000
 - **Giá trị sai** (ví dụ chỉ có dấu phẩy, hoặc dùng dấu `;`): server không khởi động, để không vô tình mở cửa cho mọi người.
 - Chỉ điền email thật vào `.env` ở máy hoặc biến môi trường trên nền tảng hosting, không commit.
 
+### Nạp lộ trình học
+
+`npm run db:seed` đọc mọi file trong `prisma/seed/paths/` và ghi vào database ở `DIRECT_URL` (không có thì `DATABASE_URL`). Chạy lại bao nhiêu lần cũng được: không tạo trùng, không mất tiến độ học. Cách thêm lộ trình mới nằm ở mục "Catalog / Lộ trình" trong [`docs/DESIGN.md`](docs/DESIGN.md).
+
+Deploy không tự chạy seed. Để nạp vào production, sau khi migration đã lên, chạy ở máy bằng PowerShell rồi dán connection string trực tiếp (không pooled) khi được hỏi:
+
+```powershell
+$env:DIRECT_URL = Read-Host "DIRECT_URL production"
+npm run db:seed -- --allow-remote
+Remove-Item Env:DIRECT_URL
+```
+
 ## Scripts
 
 | Lệnh | Mô tả |
@@ -50,3 +63,4 @@ npm run start:dev           # http://localhost:4000
 | `npm run db:migrate` | `prisma migrate dev` (dùng `DIRECT_URL`) |
 | `npm run db:deploy` | Áp dụng migration ở production |
 | `npm run db:studio` | Prisma Studio |
+| `npm run db:seed` | Nạp hoặc cập nhật các lộ trình dựng sẵn |

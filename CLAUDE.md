@@ -20,6 +20,7 @@ npx vitest run -t "test name"              # single test
 npm run test:e2e                           # test/**/*.e2e-spec.ts, real Postgres DB englishquizz_test (needs docker compose up)
 docker compose up -d                       # Postgres + Redis for local dev
 npm run db:migrate                         # prisma migrate dev + prisma generate (Prisma 7 no longer generates on migrate)
+npm run db:seed                            # create/update built-in learning paths from prisma/seed/paths/*.json (idempotent)
 ```
 
 ## Conventions
@@ -33,6 +34,7 @@ npm run db:migrate                         # prisma migrate dev + prisma generat
 - **E2E tests** run against a dedicated database, `englishquizz_test`, which `test/global-setup.ts` creates and migrates. Use `createTestApp()` and `resetDatabase()` from `test/helpers.ts`. Google is faked through `GoogleTokenVerifier`, so `fakeGoogleToken({...})` stands in for an ID token. Never point tests at the dev DB.
 - **Sign-in allowlist:** `AUTH_ALLOWED_EMAILS` (empty = open) is enforced in `AuthService` at sign-in and at refresh. Never put a real address in the repo.
 - **Coins:** `User.coinBalance` is the sum of the `CoinTransaction` ledger. Always change both in the same transaction, with a unique key on the ledger row so a retry can't pay twice (see `StudySessionsService.complete`).
+- **Learning paths:** content lives in `prisma/seed/paths/*.json`, one file per path; adding a path needs no code. Ids derive from `slug`/`key`, so never rename those after seeding. Content must be self-written. Never run the seed against production yourself.
 - **Modules:** one folder per domain under `src/` (auth, decks, cards, study, …) as listed in DESIGN.md. Ownership checks live in services, not controllers.
 - **Phases:** the order of work is the batch table in DESIGN.md §1. Build only the batch you were asked for; payments and Premium plans are out of scope.
 - **Environments:** localhost (`.env` + docker compose) and production (env vars on the hosting platform). Production deploys only from `main` via `.github/workflows/ci.yml`, after lint, typecheck, unit, e2e, build and docker build all pass. Never point local tooling at the production DB. Migrations run before the new code goes live, so keep them backward compatible.

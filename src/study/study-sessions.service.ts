@@ -69,7 +69,7 @@ export class StudySessionsService {
   ): Promise<SessionHistoryDto> {
     const sessions = await this.prisma.studySession.findMany({
       where: { userId: user.id, completedAt: { not: null } },
-      include: { deck: true },
+      include: { deck: true, path: { select: { title: true } } },
       orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
       take: query.limit,
     });
@@ -83,6 +83,8 @@ export class StudySessionsService {
           mode: session.mode,
           deckId: deck?.id ?? null,
           deckTitle: deck?.title ?? null,
+          pathId: session.pathId,
+          pathTitle: session.path?.title ?? null,
           ...storedResult(session),
         };
       }),

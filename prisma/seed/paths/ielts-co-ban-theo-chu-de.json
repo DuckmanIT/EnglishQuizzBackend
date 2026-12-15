@@ -1,0 +1,63 @@
+{
+  "slug": "ielts-co-ban-theo-chu-de",
+  "group": "ielts",
+  "title": "IELTS cơ bản theo chủ đề",
+  "description": "Từ vựng nền tảng cho các chủ đề hay gặp trong IELTS, kèm ví dụ ngắn.",
+  "language": "en",
+  "level": "B1-B2",
+  "difficulty": 2,
+  "position": 1,
+  "decks": [
+    {
+      "key": "education",
+      "title": "IELTS: Education",
+      "description": "Giáo dục",
+      "cards": [
+        { "term": "curriculum", "partOfSpeech": "noun", "phonetic": "/kəˈrɪkjələm/", "definition": "chương trình giảng dạy", "example": "Our school added cooking lessons to the curriculum last year.", "exampleTrans": "Năm ngoái trường tôi đưa môn nấu ăn vào chương trình giảng dạy." },
+        { "term": "tuition fee", "partOfSpeech": "noun", "phonetic": "/tjuˈɪʃn fiː/", "definition": "học phí", "example": "She works at weekends to pay her tuition fees.", "exampleTrans": "Cô ấy đi làm cuối tuần để đóng học phí." },
+        { "term": "compulsory", "partOfSpeech": "adjective", "phonetic": "/kəmˈpʌlsəri/", "definition": "bắt buộc", "example": "Swimming is compulsory for every first-year student here.", "exampleTrans": "Ở đây, bơi là môn bắt buộc với mọi sinh viên năm nhất." },
+        { "term": "academic", "partOfSpeech": "adjective", "phonetic": "/ˌækəˈdemɪk/", "definition": "thuộc về học tập, học thuật", "example": "His academic results improved after he joined a study group.", "exampleTrans": "Kết quả học tập của cậu ấy tiến bộ sau khi tham gia nhóm học." },
+        { "term": "assignment", "partOfSpeech": "noun", "phonetic": "/əˈsaɪnmənt/", "definition": "bài tập được giao", "example": "I have two assignments to hand in before Friday.", "exampleTrans": "Tôi có hai bài tập phải nộp trước thứ Sáu." },
+        { "term": "scholarship", "partOfSpeech": "noun", "phonetic": "/ˈskɒləʃɪp/", "definition": "học bổng", "example": "Winning a scholarship allowed my cousin to study in Canada.", "exampleTrans": "Nhờ giành được học bổng, anh họ tôi đã được đi học ở Canada." },
+        { "term": "literacy", "partOfSpeech": "noun", "phonetic": "/ˈlɪtərəsi/", "definition": "khả năng đọc viết", "example": "The village library runs free classes to improve adult literacy.", "exampleTrans": "Thư viện làng mở lớp miễn phí để nâng cao khả năng đọc viết của người lớn." },
+        { "term": "drop out", "partOfSpeech": "phrasal verb", "phonetic": "/ˌdrɒp ˈaʊt/", "definition": "bỏ học giữa chừng", "example": "He dropped out in his second year to help his family.", "exampleTrans": "Anh ấy bỏ học giữa chừng vào năm thứ hai để phụ giúp gia đình." },
+        { "term": "motivate", "partOfSpeech": "verb", "phonetic": "/ˈməʊtɪveɪt/", "definition": "tạo động lực", "example": "Small rewards can motivate children to read every day.", "exampleTrans": "Những phần thưởng nhỏ có thể tạo động lực cho trẻ đọc sách mỗi ngày." },
+        { "term": "distance learning", "partOfSpeech": "noun", "phonetic": "/ˌdɪstəns ˈlɜːnɪŋ/", "definition": "việc học từ xa", "example": "Distance learning suits people who live far from a city.", "exampleTrans": "Học từ xa phù hợp với những người sống xa thành phố." }
+      ]
+    },
+    {
+      "key": "environment",
+      "title": "IELTS: Environment",
+      "description": "Môi trường",
+      "cards": [
+        { "term": "renewable", "partOfSpeech": "adjective", "phonetic": "/rɪˈnjuːəbl/", "definition": "có thể tái tạo", "example": "Wind is a renewable source of energy.", "exampleTrans": "Gió là một nguồn năng lượng có thể tái tạo." },
+        { "term": "emission", "partOfSpeech": "noun", "phonetic": "/ɪˈmɪʃn/", "definition": "khí thải, sự phát thải", "example": "The city wants to cut emissions from old buses.", "exampleTrans": "Thành phố muốn cắt giảm khí thải từ những chiếc xe buýt cũ." },
+        { "term": "deforestation", "partOfSpeech": "noun", "phonetic": "/ˌdiːˌfɒrɪˈsteɪʃn/", "definition": "nạn phá rừng", "example": "Deforestation has made floods in this valley worse.", "exampleTrans": "Nạn phá rừng đã khiến lũ lụt ở thung lũng này nghiêm trọng hơn." },
+        { "term": "habitat", "partOfSpeech": "noun", "phonetic": "/ˈhæbɪtæt/", "definition": "môi trường sống (của động vật, thực vật)", "example": "The new road cuts through the habitat of wild deer.", "exampleTrans": "Con đường mới cắt ngang môi trường sống của hươu hoang dã." },
+        { "term": "endangered", "partOfSpeech": "adjective", "phonetic": "/ɪnˈdeɪndʒəd/", "definition": "có nguy cơ tuyệt chủng", "example": "Volunteers guard the nests of endangered sea turtles.", "exampleTrans": "Các tình nguyện viên canh giữ ổ trứng của loài rùa biển có nguy cơ tuyệt chủng." },
+        { "term": "biodegradable", "partOfSpeech": "adjective", "phonetic": "/ˌbaɪəʊdɪˈɡreɪdəbl/", "definition": "có thể phân hủy sinh học", "example": "The café serves drinks in biodegradable paper cups.", "exampleTrans": "Quán cà phê dùng cốc giấy có thể phân hủy sinh học." },
+        { "term": "conserve", "partOfSpeech": "verb", "phonetic": "/kənˈsɜːv/", "definition": "bảo tồn, sử dụng tiết kiệm", "example": "We collect rainwater to conserve water in the dry season.", "exampleTrans": "Chúng tôi hứng nước mưa để tiết kiệm nước vào mùa khô." },
+        { "term": "drought", "partOfSpeech": "noun", "phonetic": "/draʊt/", "definition": "hạn hán", "example": "After months of drought, the rice fields were cracked and empty.", "exampleTrans": "Sau nhiều tháng hạn hán, đồng lúa nứt nẻ và trống trơn." },
+        { "term": "landfill", "partOfSpeech": "noun", "phonetic": "/ˈlændfɪl/", "definition": "bãi chôn lấp rác", "example": "Most of our plastic waste still ends up in a landfill.", "exampleTrans": "Phần lớn rác nhựa của chúng ta vẫn bị đưa đến bãi chôn lấp." },
+        { "term": "sustainable", "partOfSpeech": "adjective", "phonetic": "/səˈsteɪnəbl/", "definition": "bền vững", "example": "Farmers here are learning more sustainable ways to grow coffee.", "exampleTrans": "Nông dân ở đây đang học những cách trồng cà phê bền vững hơn." }
+      ]
+    },
+    {
+      "key": "technology",
+      "title": "IELTS: Technology",
+      "description": "Công nghệ",
+      "cards": [
+        { "term": "innovation", "partOfSpeech": "noun", "phonetic": "/ˌɪnəˈveɪʃn/", "definition": "sự đổi mới, sáng kiến", "example": "The company gives its staff time for innovation every Friday.", "exampleTrans": "Công ty dành cho nhân viên thời gian để đổi mới sáng tạo vào mỗi thứ Sáu." },
+        { "term": "device", "partOfSpeech": "noun", "phonetic": "/dɪˈvaɪs/", "definition": "thiết bị", "example": "Please switch off all electronic devices before the exam.", "exampleTrans": "Vui lòng tắt mọi thiết bị điện tử trước giờ thi." },
+        { "term": "automate", "partOfSpeech": "verb", "phonetic": "/ˈɔːtəmeɪt/", "definition": "tự động hóa", "example": "The bakery automated its packing line to save time.", "exampleTrans": "Tiệm bánh đã tự động hóa dây chuyền đóng gói để tiết kiệm thời gian." },
+        { "term": "artificial intelligence", "partOfSpeech": "noun", "phonetic": "/ˌɑːtɪfɪʃl ɪnˈtelɪdʒəns/", "definition": "trí tuệ nhân tạo", "example": "Doctors use artificial intelligence to read X-rays faster.", "exampleTrans": "Bác sĩ dùng trí tuệ nhân tạo để đọc phim X-quang nhanh hơn." },
+        { "term": "obsolete", "partOfSpeech": "adjective", "phonetic": "/ˈɒbsəliːt/", "definition": "lỗi thời, không còn được dùng", "example": "Smartphones have made many small cameras obsolete.", "exampleTrans": "Điện thoại thông minh đã khiến nhiều máy ảnh nhỏ trở nên lỗi thời." },
+        { "term": "cybersecurity", "partOfSpeech": "noun", "phonetic": "/ˌsaɪbəsɪˈkjʊərəti/", "definition": "an ninh mạng", "example": "The bank spends more on cybersecurity than on advertising.", "exampleTrans": "Ngân hàng chi cho an ninh mạng nhiều hơn cho quảng cáo." },
+        { "term": "user-friendly", "partOfSpeech": "adjective", "phonetic": "/ˌjuːzə ˈfrendli/", "definition": "dễ sử dụng", "example": "My grandmother likes this phone because it is user-friendly.", "exampleTrans": "Bà tôi thích chiếc điện thoại này vì nó dễ sử dụng." },
+        { "term": "breakthrough", "partOfSpeech": "noun", "phonetic": "/ˈbreɪkθruː/", "definition": "bước đột phá", "example": "Cheaper batteries were a breakthrough for electric cars.", "exampleTrans": "Pin giá rẻ hơn là một bước đột phá cho ô tô điện." },
+        { "term": "rely on", "partOfSpeech": "phrasal verb", "phonetic": "/rɪˈlaɪ ɒn/", "definition": "phụ thuộc vào, trông cậy vào", "example": "Many drivers rely on a map app even on roads they know.", "exampleTrans": "Nhiều tài xế phụ thuộc vào ứng dụng bản đồ ngay cả trên những con đường quen thuộc." },
+        { "term": "access", "partOfSpeech": "verb", "phonetic": "/ˈækses/", "definition": "truy cập, tiếp cận", "example": "Students can access the library website from home.", "exampleTrans": "Sinh viên có thể truy cập trang web của thư viện từ nhà." }
+      ]
+    }
+  ]
+}
