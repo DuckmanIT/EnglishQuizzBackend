@@ -11,6 +11,14 @@ export class PublicUserDto {
 
   @ApiProperty({ type: String, nullable: true })
   avatarUrl: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'avatar-kite',
+    description: 'Equipped shop avatar; show it instead of avatarUrl',
+  })
+  avatarId: string | null;
 }
 
 /** Use in Prisma queries so nothing private is even loaded. */
@@ -18,6 +26,7 @@ export const publicUserSelect = {
   id: true,
   displayName: true,
   avatarUrl: true,
+  avatarId: true,
 } as const;
 
 export function toPublicUser(
@@ -27,5 +36,6 @@ export function toPublicUser(
     id: user.id,
     displayName: user.displayName,
     avatarUrl: user.avatarUrl,
+    avatarId: user.avatarId,
   };
 }

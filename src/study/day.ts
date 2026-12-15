@@ -56,3 +56,9 @@ export function daysBetween(from: string, to: string): number {
       86_400_000,
   );
 }
+
+/** The Monday of the week that `date` ("YYYY-MM-DD") is in. */
+export function startOfWeek(date: string): string {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay(); // 0 = Sunday
+  return addDays(date, -((weekday + 6) % 7));
+}

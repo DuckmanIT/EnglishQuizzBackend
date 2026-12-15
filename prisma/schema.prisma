@@ -62,6 +62,7 @@ enum SessionMode {
 
 enum CoinReason {
   STUDY_SESSION
+  SHOP_PURCHASE
 }
 
 enum CardState {
@@ -138,6 +139,11 @@ model User {
   studySessions    StudySession[]
   coinTransactions CoinTransaction[]
   settings         UserSettings?
+
+  // Equipped shop items: ids from src/shop/catalogue.ts. null = none.
+  avatarId      String?
+  backgroundId  String?
+  shopPurchases ShopPurchase[]
 }
 
 // Practice preferences. No row = all defaults; keep the defaults in step with SettingsService.
@@ -149,6 +155,11 @@ model UserSettings {
   autoAdvance        Boolean  @default(false)
   autoAdvanceDelayMs Int      @default(1500)
   updatedAt          DateTime @updatedAt
+
+  examDate    DateTime? @db.Date
+  examName    String?
+  speechVoice String? // a browser voice name; may not exist on another device. null = automatic
+  speechRate  Float     @default(1) // 0.5–1.5
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -356,7 +367,25 @@ model CoinTransaction {
   user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   session StudySession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
+  purchaseId String?       @unique @db.Uuid // a purchase is charged at most once
+  purchase   ShopPurchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+
   @@index([userId, createdAt])
+}
+
+// An item bought with coins. Free items have no row: everyone owns them.
+model ShopPurchase {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  itemId    String // id from src/shop/catalogue.ts
+  number    Int      @default(1) // always 1 for avatars and backgrounds; streak shields are 1, 2, 3…
+  price     Int // what was paid
+  createdAt DateTime @default(now()) // a streak shield starts on this day in the user's time zone
+
+  user User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coin CoinTransaction?
+
+  @@unique([userId, itemId, number])
 }
 
 model LearningPath {

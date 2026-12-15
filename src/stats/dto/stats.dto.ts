@@ -41,12 +41,21 @@ export class OverviewDto {
   accuracy30d: number | null;
 
   @ApiProperty({
-    description: 'Consecutive study days ending today (or yesterday)',
+    description:
+      'Consecutive study days ending today (or yesterday). A day covered by a streak shield keeps the streak alive without adding to it',
   })
   currentStreak: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Streak shields count as in currentStreak' })
   longestStreak: number;
+
+  @ApiProperty({
+    type: [String],
+    example: ['2026-12-10'],
+    description:
+      'Missed days covered by a streak shield in the last 14 days, ascending',
+  })
+  shieldedDays: string[];
 
   @ApiProperty()
   studiedToday: boolean;

@@ -70,6 +70,8 @@ export function toMeDto(user: UserWithSubscription): MeDto {
     timezone: user.timezone,
     dailyNewLimit: user.dailyNewLimit,
     coinBalance: user.coinBalance,
+    avatarId: user.avatarId,
+    backgroundId: user.backgroundId,
     plan: isPremium ? 'PREMIUM' : 'FREE',
     planExpiresAt: isPremium ? (subscription.currentPeriodEnd ?? null) : null,
     createdAt: user.createdAt,
