@@ -11,7 +11,12 @@ import {
   Min,
 } from 'class-validator';
 import { CardDto } from '../../cards/dto/card.dto.js';
-import { CardState, Rating, StudyMode } from '../../generated/prisma/enums.js';
+import {
+  CardState,
+  Rating,
+  SessionMode,
+  StudyMode,
+} from '../../generated/prisma/enums.js';
 
 export class StudyQueueQueryDto {
   @ApiPropertyOptional({
@@ -37,9 +42,14 @@ export class CreateSessionDto {
   @IsUUID()
   deckId?: string;
 
-  @ApiProperty({ enum: StudyMode, enumName: 'StudyMode' })
-  @IsEnum(StudyMode)
-  mode: StudyMode;
+  @ApiProperty({
+    enum: SessionMode,
+    enumName: 'SessionMode',
+    description:
+      'MIXED picks a mode per question: FLIP / MULTIPLE_CHOICE for new cards, MULTIPLE_CHOICE / TYPE_ANSWER / DICTATION for studied ones',
+  })
+  @IsEnum(SessionMode)
+  mode: SessionMode;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 50, default: 20 })
   @IsOptional()
@@ -54,7 +64,20 @@ export class SubmitAnswerDto {
   @IsUUID()
   cardId: string;
 
-  @ApiProperty({ enum: StudyMode, enumName: 'StudyMode' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Session the card came from; needed to complete the session and earn coins',
+  })
+  @IsOptional()
+  @IsUUID()
+  sessionId?: string;
+
+  @ApiProperty({
+    enum: StudyMode,
+    enumName: 'StudyMode',
+    description: "The question's mode (never MIXED)",
+  })
   @IsEnum(StudyMode)
   mode: StudyMode;
 
@@ -163,6 +186,14 @@ export class PromptDto {
 }
 
 export class SessionQuestionDto {
+  @ApiProperty({
+    enum: StudyMode,
+    enumName: 'StudyMode',
+    description:
+      'How to show this question and the `mode` to send with its answer; differs from the session mode only when that is MIXED',
+  })
+  mode: StudyMode;
+
   @ApiProperty({ format: 'uuid' })
   cardId: string;
 
@@ -202,8 +233,17 @@ export class SessionQuestionDto {
 }
 
 export class StudySessionDto {
-  @ApiProperty({ enum: StudyMode, enumName: 'StudyMode' })
-  mode: StudyMode;
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Send as `sessionId` with every answer; null when there are no questions',
+  })
+  id: string | null;
+
+  @ApiProperty({ enum: SessionMode, enumName: 'SessionMode' })
+  mode: SessionMode;
 
   @ApiProperty({ type: [SessionQuestionDto] })
   questions: SessionQuestionDto[];
@@ -214,6 +254,79 @@ export class StudySessionDto {
       'MATCH only: every definition of the session, shuffled, to pair with the prompts',
   })
   matchChoices?: string[];
+}
+
+export class CompleteSessionDto {
+  @ApiProperty({ format: 'uuid' })
+  sessionId: string;
+
+  @ApiProperty({ example: 20 })
+  coinsEarned: number;
+
+  @ApiProperty({ example: 135, description: 'My balance now' })
+  coinBalance: number;
+
+  @ApiProperty({
+    example: 17,
+    description: 'Cards whose first answer in the session was correct',
+  })
+  correctCount: number;
+
+  @ApiProperty({
+    example: 20,
+    description: 'Cards of the session that still existed on completion',
+  })
+  totalCount: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  completedAt: Date;
+}
+
+export class SessionHistoryQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 50, default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit: number = 20;
+}
+
+export class SessionHistoryItemDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: SessionMode, enumName: 'SessionMode' })
+  mode: SessionMode;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'null when the session spanned decks, or the deck is gone or no longer readable',
+  })
+  deckId: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  deckTitle: string | null;
+
+  @ApiProperty()
+  totalCount: number;
+
+  @ApiProperty()
+  correctCount: number;
+
+  @ApiProperty()
+  coinsEarned: number;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  completedAt: Date;
+}
+
+export class SessionHistoryDto {
+  @ApiProperty({ type: [SessionHistoryItemDto] })
+  items: SessionHistoryItemDto[];
 }
 
 export class AnswerResultDto {

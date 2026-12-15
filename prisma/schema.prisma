@@ -50,6 +50,20 @@ enum StudyMode {
   TYPE_ANSWER
 }
 
+/// What a study session was started with. MIXED sessions hold questions of several StudyModes.
+enum SessionMode {
+  FLIP
+  MULTIPLE_CHOICE
+  DICTATION
+  MATCH
+  TYPE_ANSWER
+  MIXED
+}
+
+enum CoinReason {
+  STUDY_SESSION
+}
+
 enum CardState {
   NEW
   LEARNING
@@ -103,6 +117,7 @@ model User {
   role          Role     @default(USER)
   timezone      String   @default("Asia/Ho_Chi_Minh")
   dailyNewLimit Int      @default(20)
+  coinBalance   Int      @default(0) // always the sum of coinTransactions; change both in one transaction
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -117,6 +132,9 @@ model User {
   aiJobs        AiJob[]
   conversations Conversation[]
   usageCounters UsageCounter[]
+
+  studySessions    StudySession[]
+  coinTransactions CoinTransaction[]
 }
 
 model Identity {
@@ -162,6 +180,8 @@ model Deck {
   owner     User?      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   cards     Card[]
   pathItems PathItem[]
+
+  studySessions StudySession[]
 
   @@index([ownerId])
   @@index([visibility, frontLang])
@@ -221,12 +241,51 @@ model ReviewLog {
   answer     String? // what the user typed (dictation / type-answer)
   durationMs Int?
   reviewedAt DateTime  @default(now())
+  sessionId  String?   @db.Uuid // null when answered outside a session
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card    Card          @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  session StudySession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
   @@index([userId, reviewedAt])
   @@index([cardId])
+  @@index([sessionId])
+}
+
+model StudySession {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @db.Uuid
+  deckId       String?     @db.Uuid // null = across decks
+  mode         SessionMode
+  cardIds      String[]    @db.Uuid
+  // Set once, on completion, so the history doesn't change when cards are deleted later.
+  coinsEarned  Int?
+  totalCount   Int?
+  correctCount Int?
+  createdAt    DateTime    @default(now())
+  completedAt  DateTime?
+
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deck       Deck?            @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  reviewLogs ReviewLog[]
+  coin       CoinTransaction?
+
+  @@index([userId, createdAt])
+}
+
+// Coin ledger: positive = earned, negative = spent.
+model CoinTransaction {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @db.Uuid
+  amount    Int
+  reason    CoinReason
+  sessionId String?    @unique @db.Uuid // a session pays out at most once
+  createdAt DateTime   @default(now())
+
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session StudySession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
 }
 
 model LearningPath {

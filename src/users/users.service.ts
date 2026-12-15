@@ -69,6 +69,7 @@ export function toMeDto(user: UserWithSubscription): MeDto {
     role: user.role,
     timezone: user.timezone,
     dailyNewLimit: user.dailyNewLimit,
+    coinBalance: user.coinBalance,
     plan: isPremium ? 'PREMIUM' : 'FREE',
     planExpiresAt: isPremium ? (subscription.currentPeriodEnd ?? null) : null,
     createdAt: user.createdAt,
