@@ -13,6 +13,9 @@ export const SESSION_REWARD: Record<SessionMode, number> = {
 /** Sessions shorter than this earn a proportional share of the reward. */
 export const FULL_REWARD_CARDS = 5;
 
+/** Most coins all free-practice sessions of one local day can earn together. */
+export const PRACTICE_DAILY_COINS = 100;
+
 export function sessionReward(mode: SessionMode, cardCount: number): number {
   const full = SESSION_REWARD[mode];
   return cardCount >= FULL_REWARD_CARDS

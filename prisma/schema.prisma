@@ -257,6 +257,7 @@ model Card {
   deck       Deck           @relation(fields: [deckId], references: [id], onDelete: Cascade)
   progress   CardProgress[]
   reviewLogs ReviewLog[]
+  hints      StudyHint[]
 
   @@index([deckId, position])
 }
@@ -310,11 +311,13 @@ model StudySession {
   deckId       String?     @db.Uuid // null = across decks
   pathId       String?     @db.Uuid // set when the session covers a whole learning path
   mode         SessionMode
+  isPractice   Boolean     @default(false) // free practice: cards that aren't due keep their schedule
   cardIds      String[]    @db.Uuid
   // Set once, on completion, so the history doesn't change when cards are deleted later.
   coinsEarned  Int?
   totalCount   Int?
   correctCount Int?
+  coinsCapped  Boolean     @default(false) // the daily practice limit reduced coinsEarned
   createdAt    DateTime    @default(now())
   completedAt  DateTime?
 
@@ -323,8 +326,22 @@ model StudySession {
   path       LearningPath?    @relation(fields: [pathId], references: [id], onDelete: SetNull)
   reviewLogs ReviewLog[]
   coin       CoinTransaction?
+  hints      StudyHint[]
 
   @@index([userId, createdAt])
+}
+
+// Hints taken on one question of a session.
+model StudyHint {
+  sessionId String @db.Uuid
+  cardId    String @db.Uuid
+  count     Int
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  card    Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, cardId])
+  @@index([cardId])
 }
 
 // Coin ledger: positive = earned, negative = spent.
