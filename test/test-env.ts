@@ -11,4 +11,8 @@ export const testEnv = {
   GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',
   // Pinned so a developer's .env can't lock the fake users out; auth-allowlist.e2e-spec.ts overrides it.
   AUTH_ALLOWED_EMAILS: '',
+  // Tests never call a real AI, whatever the developer's .env says.
+  AI_PROVIDER: 'fake',
+  AI_API_KEY: '',
+  AI_DAILY_LIMIT: '3',
 };

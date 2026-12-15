@@ -26,3 +26,37 @@ describe('AUTH_ALLOWED_EMAILS', () => {
     },
   );
 });
+
+describe('AI settings', () => {
+  it.each([undefined, '', ' '])('use the defaults when %j', (value) => {
+    const env = validateEnv({
+      ...base,
+      AI_PROVIDER: value,
+      AI_API_KEY: value,
+      AI_MODEL: value,
+      AI_DAILY_LIMIT: value,
+      AI_TIMEOUT_SECONDS: value,
+      AI_MAX_OUTPUT_TOKENS: value,
+    });
+    expect(env).toMatchObject({
+      AI_PROVIDER: 'anthropic',
+      AI_API_KEY: '',
+      AI_MODEL: 'claude-haiku-5-5',
+      AI_DAILY_LIMIT: 20,
+      AI_TIMEOUT_SECONDS: 90,
+      AI_MAX_OUTPUT_TOKENS: 16_000,
+    });
+  });
+
+  it('reads the limit, and refuses nonsense', () => {
+    const limit = (value: string) =>
+      validateEnv({ ...base, AI_DAILY_LIMIT: value }).AI_DAILY_LIMIT;
+    expect(limit('5')).toBe(5);
+    expect(limit('0')).toBe(0);
+    expect(() => limit('-1')).toThrow(/AI_DAILY_LIMIT/);
+    expect(() => limit('many')).toThrow(/AI_DAILY_LIMIT/);
+    expect(() => validateEnv({ ...base, AI_PROVIDER: 'other' })).toThrow(
+      /AI_PROVIDER/,
+    );
+  });
+});

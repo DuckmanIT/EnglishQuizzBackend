@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
+import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CardsModule } from './cards/cards.module.js';
 import { DecksModule } from './decks/decks.module.js';
@@ -40,6 +41,7 @@ import { UsersModule } from './users/users.module.js';
     StudyModule,
     PathsModule,
     StatsModule,
+    AiModule,
   ],
   controllers: [HealthController],
 })
