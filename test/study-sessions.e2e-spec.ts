@@ -308,6 +308,8 @@ describe('Study sessions and coins (e2e)', () => {
         coinBalance: 5,
         correctCount: 5,
         totalCount: 5,
+        score: null,
+        isBestScore: false,
         completedAt: expect.stringMatching(/^\d{4}-.*Z$/),
       });
       expect(await balance()).toBe(5);
@@ -436,6 +438,7 @@ describe('Study sessions and coins (e2e)', () => {
         totalCount: 1,
         correctCount: 1,
         coinsEarned: 1,
+        score: null,
         completedAt: last.body.completedAt,
       });
       expect(await history('?limit=1')).toHaveLength(1);

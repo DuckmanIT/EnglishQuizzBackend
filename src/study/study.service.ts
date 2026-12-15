@@ -14,10 +14,18 @@ import type {
   Prisma,
   StudySession,
 } from '../generated/prisma/client.js';
-import type { StudyMode } from '../generated/prisma/enums.js';
+import type { SessionMode, StudyMode } from '../generated/prisma/enums.js';
 import { pathNotFound } from '../paths/paths.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { gradeChoice, gradeTyped, normalizeAnswer } from './answer-check.js';
+import {
+  gradeChoice,
+  gradeExact,
+  gradeSentence,
+  gradeSpoken,
+  gradeTyped,
+  normalizeAnswer,
+  type GradedAnswer,
+} from './answer-check.js';
 import { startOfDayInTimeZone } from './day.js';
 import { readableDeck, studiedDeck } from './deck-scope.js';
 import type {
@@ -32,9 +40,25 @@ import type {
   StudySummaryDto,
   SubmitAnswerDto,
 } from './dto/study.dto.js';
-import { letterHint, maxLetterHints } from './hints.js';
+import {
+  letterHint,
+  lettersOf,
+  maxLetterHints,
+  maxWordHints,
+  wordHint,
+} from './hints.js';
 import { Scheduler } from './scheduler.js';
-import { questionModes } from './session-rules.js';
+import {
+  answerPoints,
+  comboAfter,
+  firstAnswers,
+  fitsMode,
+  HINT_MODES,
+  NO_RECALL_MODES,
+  questionModes,
+  SCORED_MODES,
+  SPECIAL_MODES,
+} from './session-rules.js';
 import { sessionNotFound } from './study-sessions.service.js';
 
 type CardWithDeck = Card & { deck: Deck };
@@ -54,6 +78,7 @@ interface Queue {
 interface Scope {
   deckId?: string;
   pathId?: string;
+  mode?: SessionMode;
 }
 
 /** A session's cards, with the scope to store on it. */
@@ -64,8 +89,6 @@ interface Selection extends Scope {
 
 const MULTIPLE_CHOICE_OPTIONS = 4;
 const DEFAULT_SESSION_LIMIT = 20;
-/** Modes where the term is typed, which are the ones with hints. */
-const TYPED_MODES: StudyMode[] = ['TYPE_ANSWER', 'DICTATION'];
 
 @Injectable()
 export class StudyService {
@@ -106,7 +129,9 @@ export class StudyService {
       entries.map(({ progress }) => ({ isNew: !progress })),
     );
     const distractors = await this.distractorPools(
-      entries.filter((_, i) => modes[i] === 'MULTIPLE_CHOICE'),
+      entries.filter(
+        (_, i) => modes[i] === 'MULTIPLE_CHOICE' || modes[i] === 'QUICK_CHOICE',
+      ),
     );
 
     const questions = entries.map(
@@ -124,13 +149,17 @@ export class StudyService {
           audioUrl: card.audioUrl ?? undefined,
           lang: card.deck.frontLang,
         };
+        const definitionPrompt = {
+          text: card.definition,
+          imageUrl: card.imageUrl ?? undefined,
+        };
         switch (mode) {
           case 'FLIP':
             return {
               ...base,
               prompt: termPrompt,
               card: toCardDto(card),
-              previews: keepsSchedule(isPractice, progress, now)
+              previews: keepsSchedule(mode, isPractice, progress, now)
                 ? undefined
                 : this.scheduler.preview(
                     progress ?? this.scheduler.initial(now),
@@ -138,6 +167,7 @@ export class StudyService {
                   ),
             };
           case 'MULTIPLE_CHOICE':
+          case 'QUICK_CHOICE':
             return {
               ...base,
               prompt: termPrompt,
@@ -147,15 +177,29 @@ export class StudyService {
               ),
             };
           case 'MATCH':
+          case 'PRONUNCIATION':
             return { ...base, prompt: termPrompt };
           case 'TYPE_ANSWER':
             return {
               ...base,
-              prompt: {
-                text: card.definition,
-                imageUrl: card.imageUrl ?? undefined,
-              },
+              prompt: definitionPrompt,
               ...typedAnswerShape(card.term),
+            };
+          case 'RHYTHM_TYPE':
+            return { ...base, prompt: definitionPrompt, card: toCardDto(card) };
+          case 'WORD_BUILD':
+            return {
+              ...base,
+              prompt: definitionPrompt,
+              letters: shuffle(lettersOf(card.term)),
+              pattern: letterHint(card.term),
+            };
+          case 'TRANSLATE':
+            return {
+              ...base,
+              prompt: { text: card.exampleTrans ?? '' },
+              keyword: card.term,
+              maxHints: maxWordHints(card.example ?? ''),
             };
           case 'DICTATION':
             return {
@@ -210,77 +254,96 @@ export class StudyService {
     const { expected, graded } = gradeAnswer(card, dto);
     const now = new Date();
 
-    const { rating, rescheduled, next } = await this.prisma.$transaction(
-      async (tx) => {
-        let rating = graded.rating;
-        if (session) {
-          await lockOpenSession(tx, session.id);
-          const hinted =
-            TYPED_MODES.includes(dto.mode) &&
-            (await tx.studyHint.count({
-              where: { sessionId: session.id, cardId: card.id },
-            })) > 0;
-          if (hinted && graded.correct) rating = 'HARD';
+    const result = await this.prisma.$transaction(async (tx) => {
+      let hinted = false;
+      let points: number | null = null;
+      if (session) {
+        await lockOpenSession(tx, session.id);
+        hinted =
+          HINT_MODES.includes(dto.mode) &&
+          (await tx.studyHint.count({
+            where: { sessionId: session.id, cardId: card.id },
+          })) > 0;
+        if (SCORED_MODES.includes(session.mode)) {
+          const earlier = firstAnswers(
+            await tx.reviewLog.findMany({
+              where: { sessionId: session.id },
+              select: { cardId: true, correct: true },
+              orderBy: { reviewedAt: 'asc' },
+            }),
+          );
+          points = earlier.has(card.id)
+            ? 0
+            : answerPoints(
+                graded.correct,
+                dto.durationMs,
+                comboAfter([...earlier.values()]),
+              );
         }
+      }
 
-        const key = { userId_cardId: { userId: user.id, cardId: card.id } };
-        const progress = await tx.cardProgress.findUnique({ where: key });
-        const current = progress ?? this.scheduler.initial(now);
-        const rescheduled = !keepsSchedule(
-          session?.isPractice ?? false,
-          progress,
-          now,
-        );
-        const next = rescheduled
-          ? this.scheduler.next(current, rating, now)
-          : current;
-        if (rescheduled) {
-          await tx.cardProgress.upsert({
-            where: key,
-            create: { userId: user.id, cardId: card.id, ...next },
-            update: next,
-          });
-        }
-        await tx.reviewLog.create({
-          data: {
-            userId: user.id,
-            cardId: card.id,
-            sessionId: dto.sessionId,
-            mode: dto.mode,
-            prevState: current.state,
-            rating,
-            correct: graded.correct,
-            answer: dto.answer,
-            durationMs: dto.durationMs,
-            reviewedAt: now,
-          },
+      const key = { userId_cardId: { userId: user.id, cardId: card.id } };
+      const progress = await tx.cardProgress.findUnique({ where: key });
+      const current = progress ?? this.scheduler.initial(now);
+      const weakProof =
+        hinted ||
+        (NO_RECALL_MODES.includes(dto.mode) && current.state === 'NEW');
+      const rating = weakProof && graded.correct ? 'HARD' : graded.rating;
+      const rescheduled = !keepsSchedule(
+        dto.mode,
+        session?.isPractice ?? false,
+        progress,
+        now,
+      );
+      const next = rescheduled
+        ? this.scheduler.next(current, rating, now)
+        : current;
+      if (rescheduled) {
+        await tx.cardProgress.upsert({
+          where: key,
+          create: { userId: user.id, cardId: card.id, ...next },
+          update: next,
         });
-        return { rating, rescheduled, next };
-      },
-    );
+      }
+      await tx.reviewLog.create({
+        data: {
+          userId: user.id,
+          cardId: card.id,
+          sessionId: dto.sessionId,
+          mode: dto.mode,
+          prevState: current.state,
+          rating,
+          correct: graded.correct,
+          answer: dto.answer,
+          durationMs: dto.durationMs,
+          points,
+          reviewedAt: now,
+        },
+      });
+      const { state, due, scheduledDays } = next;
+      return { rating, points, rescheduled, state, due, scheduledDays };
+    });
 
     return {
       correct: graded.correct,
-      rating,
       expected,
       distance: graded.distance,
-      rescheduled,
-      state: next.state,
-      due: next.due,
-      scheduledDays: next.scheduledDays,
+      ...result,
     };
   }
 
-  /** Reveals one more letter of a typed answer, and remembers it for the rating. */
+  /** Reveals one more letter (or word, for a sentence), and remembers it for the rating. */
   async hint(user: AuthUser, dto: RequestHintDto): Promise<HintDto> {
     const session = await this.openSession(
       user,
       dto.sessionId,
       dto.cardId,
-      TYPED_MODES,
+      HINT_MODES,
     );
-    const { term } = await this.findCard(user, dto.cardId);
-    const max = maxLetterHints(term);
+    const { term, example } = await this.findCard(user, dto.cardId);
+    const isSentence = session.mode === 'TRANSLATE';
+    const answer = isSentence ? (example ?? '') : term;
+    const max = isSentence ? maxWordHints(answer) : maxLetterHints(answer);
 
     const used = await this.prisma.$transaction(async (tx) => {
       await lockOpenSession(tx, session.id);
@@ -295,7 +358,8 @@ export class StudyService {
       if (rows.length === 0) throw hintLimit();
       return rows[0].count;
     });
-    return { hint: letterHint(term, used), used, remaining: max - used };
+    const hint = isSentence ? wordHint(answer, used) : letterHint(answer, used);
+    return { hint, used, remaining: max - used };
   }
 
   private async findCard(user: AuthUser, id: string): Promise<CardWithDeck> {
@@ -317,16 +381,17 @@ export class StudyService {
     user: AuthUser,
     sessionId: string,
     cardId: string,
-    modes: StudyMode[],
+    modes: SessionMode[],
   ): Promise<StudySession> {
     const session = await this.prisma.studySession.findFirst({
       where: { id: sessionId, userId: user.id },
     });
     if (!session) throw sessionNotFound();
-    if (
-      !session.cardIds.includes(cardId) ||
-      (session.mode !== 'MIXED' && !modes.includes(session.mode))
-    ) {
+    const allowed =
+      session.mode === 'MIXED'
+        ? modes.some((mode) => !SPECIAL_MODES.includes(mode))
+        : modes.includes(session.mode);
+    if (!session.cardIds.includes(cardId) || !allowed) {
       throw new BadRequestException({
         code: 'STUDY_SESSION_MISMATCH',
         message: 'This card or mode does not belong to the study session',
@@ -389,20 +454,27 @@ export class StudyService {
             'replayOf cannot be combined with deckId, pathId, pool or limit',
         });
       }
-      return this.replayedCards(user, replayOf);
+      return this.replayedCards(user, replayOf, dto.mode);
     }
     const take = limit ?? DEFAULT_SESSION_LIMIT;
-    const isPractice = pool === 'ALL';
-    const { entries } = isPractice
+    const all =
+      (pool ?? (SPECIAL_MODES.includes(dto.mode) ? 'ALL' : 'QUEUE')) === 'ALL';
+    const { entries } = all
       ? await this.buildPracticeQueue(user, dto, take)
       : await this.buildQueue(user, dto, take);
+    // Due cards stay due in the no-recall modes, so the daily coin limit must apply to them too.
+    const isPractice = all || NO_RECALL_MODES.includes(dto.mode);
     return { entries, isPractice, deckId, pathId };
   }
 
-  /** The cards of an older session, in the same order, without those gone or no longer readable. */
+  /**
+   * The cards of an older session, in the same order, without those gone, no longer readable or
+   * unfit for the mode.
+   */
   private async replayedCards(
     user: AuthUser,
     sessionId: string,
+    mode: SessionMode,
   ): Promise<Selection> {
     const session = await this.prisma.studySession.findFirst({
       where: { id: sessionId, userId: user.id },
@@ -418,7 +490,7 @@ export class StudyService {
     const byId = new Map(cards.map((card) => [card.id, card]));
     const entries = session.cardIds.flatMap((id) => {
       const found = byId.get(id);
-      if (!found) return [];
+      if (!found || !fitsMode(mode, found)) return [];
       const { progress, ...card } = found;
       return [{ card, progress: progress[0] ?? null }];
     });
@@ -504,11 +576,11 @@ export class StudyService {
    * Checks the scope and returns its studied cards, the due ones among them, and its new cards.
    * With a deckId: that deck (must be readable). With a pathId: the decks of that path, new cards in
    * path order. With neither: due cards from any readable deck, new cards from my own decks and decks
-   * I've started studying.
+   * I've started studying. With a mode: only cards that fit it.
    */
   private async resolveScope(
     user: AuthUser,
-    { deckId, pathId }: Scope,
+    { deckId, pathId, mode }: Scope,
   ): Promise<{
     studied: Prisma.CardProgressWhereInput;
     due: Prisma.CardProgressWhereInput;
@@ -523,34 +595,59 @@ export class StudyService {
     if (deckId) await this.decks.findReadable(user, deckId);
     if (pathId) await this.checkPath(pathId);
 
+    const inScope: Prisma.CardWhereInput = deckId
+      ? { deckId }
+      : {
+          deck: {
+            ...readableDeck(user.id),
+            pathItems: pathId ? { some: { pathId } } : undefined,
+          },
+        };
+    const fits = await this.modeFilter(
+      mode,
+      deckId || pathId ? inScope : { deck: studiedDeck(user.id) },
+    );
     const studied: Prisma.CardProgressWhereInput = {
       userId: user.id,
       state: { not: 'NEW' },
-      card: deckId
-        ? { deckId }
-        : {
-            deck: {
-              ...readableDeck(user.id),
-              pathItems: pathId ? { some: { pathId } } : undefined,
-            },
-          },
+      card: { ...inScope, ...fits },
     };
     return {
       studied,
       due: { ...studied, due: { lte: new Date() } },
       newCards: (take) =>
         pathId
-          ? this.newPathCards(user, pathId, take)
+          ? this.newPathCards(user, pathId, take, fits)
           : this.prisma.card.findMany({
               where: {
                 progress: { none: { userId: user.id } },
                 ...(deckId ? { deckId } : { deck: studiedDeck(user.id) }),
+                ...fits,
               },
               include: { deck: true },
               orderBy: [{ deck: { createdAt: 'asc' } }, { position: 'asc' }],
               take,
             }),
     };
+  }
+
+  /** fitsMode as a database filter, for the cards matching `scope`. */
+  private async modeFilter(
+    mode: SessionMode | undefined,
+    scope: Prisma.CardWhereInput,
+  ): Promise<Prisma.CardWhereInput> {
+    if (mode === 'TRANSLATE') {
+      // NULL <> '' is not true either, so this covers both.
+      return { example: { not: '' }, exampleTrans: { not: '' } };
+    }
+    if (mode !== 'WORD_BUILD') return {};
+    // Postgres can't count letters the way lettersOf does; few words are unfit, so exclude those.
+    const cards = await this.prisma.card.findMany({
+      where: scope,
+      select: { id: true, term: true, example: true, exampleTrans: true },
+    });
+    const unfit = cards.filter((card) => !fitsMode(mode, card));
+    return { id: { notIn: unfit.map(({ id }) => id) } };
   }
 
   private async checkPath(pathId: string): Promise<void> {
@@ -566,6 +663,7 @@ export class StudyService {
     user: AuthUser,
     pathId: string,
     take: number,
+    fits: Prisma.CardWhereInput,
   ): Promise<CardWithDeck[]> {
     const items = await this.prisma.pathItem.findMany({
       where: { pathId, deck: readableDeck(user.id) },
@@ -576,7 +674,7 @@ export class StudyService {
     for (const { deckId } of items) {
       if (cards.length >= take) break;
       const found = await this.prisma.card.findMany({
-        where: { deckId, progress: { none: { userId: user.id } } },
+        where: { deckId, progress: { none: { userId: user.id } }, ...fits },
         include: { deck: true },
         orderBy: { position: 'asc' },
         take: take - cards.length,
@@ -643,18 +741,15 @@ async function lockOpenSession(
   if (open.length === 0) throw sessionCompleted();
 }
 
-/** Free practice leaves the schedule of studied cards alone until they are due. */
+/** Studied cards keep their schedule in the no-recall modes, and in free practice until they are due. */
 function keepsSchedule(
+  mode: StudyMode,
   isPractice: boolean,
   progress: CardProgress | null,
   now: Date,
 ): boolean {
-  return (
-    isPractice &&
-    progress !== null &&
-    progress.state !== 'NEW' &&
-    progress.due > now
-  );
+  if (!progress || progress.state === 'NEW') return false;
+  return NO_RECALL_MODES.includes(mode) || (isPractice && progress.due > now);
 }
 
 function typedAnswerShape(term: string) {
@@ -665,7 +760,10 @@ function typedAnswerShape(term: string) {
   };
 }
 
-function gradeAnswer(card: Card, dto: SubmitAnswerDto) {
+function gradeAnswer(
+  card: Card,
+  dto: SubmitAnswerDto,
+): { expected: string; graded: GradedAnswer } {
   if (dto.mode === 'FLIP') {
     if (!dto.rating) {
       throw new BadRequestException({
@@ -685,12 +783,32 @@ function gradeAnswer(card: Card, dto: SubmitAnswerDto) {
       message: `answer is required for ${dto.mode}`,
     });
   }
-  return TYPED_MODES.includes(dto.mode)
-    ? { expected: card.term, graded: gradeTyped(dto.answer, card.term) }
-    : {
-        expected: card.definition,
-        graded: gradeChoice(dto.answer, card.definition, dto.durationMs),
+  const { answer } = dto;
+  const { term, definition } = card;
+  switch (dto.mode) {
+    case 'TYPE_ANSWER':
+    case 'DICTATION':
+    case 'RHYTHM_TYPE':
+      return { expected: term, graded: gradeTyped(answer, term) };
+    case 'WORD_BUILD':
+      return { expected: term, graded: gradeExact(answer, term) };
+    case 'PRONUNCIATION': {
+      const heard = [answer, ...(dto.alternatives ?? [])];
+      return { expected: term, graded: gradeSpoken(heard, term) };
+    }
+    case 'TRANSLATE': {
+      const expected = card.example ?? '';
+      return { expected, graded: gradeSentence(answer, expected) };
+    }
+    case 'MULTIPLE_CHOICE':
+    case 'MATCH':
+      return {
+        expected: definition,
+        graded: gradeChoice(answer, definition, dto.durationMs),
       };
+    case 'QUICK_CHOICE': // a race: being fast is no sign of an easy word
+      return { expected: definition, graded: gradeChoice(answer, definition) };
+  }
 }
 
 /** The correct definition plus up to 3 different ones, shuffled. */

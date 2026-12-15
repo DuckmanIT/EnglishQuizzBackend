@@ -13,15 +13,27 @@ import type {
   SessionHistoryQueryDto,
 } from './dto/study.dto.js';
 import { startOfDayInTimeZone } from './day.js';
-import { PRACTICE_DAILY_COINS, sessionReward } from './session-rules.js';
+import {
+  firstAnswers,
+  PRACTICE_DAILY_COINS,
+  SCORED_MODES,
+  sessionReward,
+} from './session-rules.js';
 
 /** Finished sessions: the coin reward and the practice history. */
 @Injectable()
 export class StudySessionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Pays out a fully answered session. Safe to repeat: later calls return the stored result. */
-  async complete(user: AuthUser, id: string): Promise<CompleteSessionDto> {
+  /**
+   * Pays out a fully answered session. With `early`, a scored game ends with the cards answered so
+   * far. Safe to repeat: later calls return the stored result.
+   */
+  async complete(
+    user: AuthUser,
+    id: string,
+    { early = false }: { early?: boolean } = {},
+  ): Promise<CompleteSessionDto> {
     return this.prisma.$transaction(async (tx) => {
       // Claiming the row first makes a concurrent call wait here, then see count 0.
       // If the session turns out to be incomplete, the rollback releases the claim.
@@ -38,20 +50,23 @@ export class StudySessionsService {
           where: { id: user.id },
           select: { coinBalance: true },
         });
-        return toCompleteDto(session, coinBalance);
+        return this.toCompleteDto(tx, session, coinBalance);
       }
 
-      const { totalCount, correctCount } = await this.score(tx, session);
-      const reward = sessionReward(session.mode, session.cardIds.length);
+      const endsEarly = early && SCORED_MODES.includes(session.mode);
+      const result = await this.result(tx, session, endsEarly);
+      const reward = sessionReward(
+        session.mode,
+        endsEarly ? result.totalCount : session.cardIds.length,
+      );
       const coinsEarned = session.isPractice
         ? Math.min(reward, await this.practiceCoinsLeft(tx, user.id))
         : reward;
       const completed = await tx.studySession.update({
         where: { id },
         data: {
+          ...result,
           coinsEarned,
-          totalCount,
-          correctCount,
           coinsCapped: coinsEarned < reward,
         },
       });
@@ -70,8 +85,35 @@ export class StudySessionsService {
         data: { coinBalance: { increment: coinsEarned } },
         select: { coinBalance: true },
       });
-      return toCompleteDto(completed, coinBalance);
+      return this.toCompleteDto(tx, completed, coinBalance);
     });
+  }
+
+  private async toCompleteDto(
+    tx: Prisma.TransactionClient,
+    session: StudySession,
+    coinBalance: number,
+  ): Promise<CompleteSessionDto> {
+    const result = storedResult(session);
+    let isBestScore = false;
+    if (session.score) {
+      const { _max } = await tx.studySession.aggregate({
+        where: {
+          userId: session.userId,
+          mode: session.mode,
+          completedAt: { lt: result.completedAt },
+        },
+        _max: { score: true },
+      });
+      isBestScore = session.score > (_max.score ?? 0);
+    }
+    return {
+      sessionId: session.id,
+      coinBalance,
+      coinsCapped: session.coinsCapped,
+      isBestScore,
+      ...result,
+    };
   }
 
   async history(
@@ -120,35 +162,44 @@ export class StudySessionsService {
     return Math.max(PRACTICE_DAILY_COINS - (_sum.coinsEarned ?? 0), 0);
   }
 
-  /** Counts the cards that still exist, by the first answer given to each; all must be answered. */
-  private async score(
+  /**
+   * Counts the cards that still exist, by the first answer given to each. All must be answered, or at
+   * least one when the session ends early.
+   */
+  private async result(
     tx: Prisma.TransactionClient,
     session: StudySession,
-  ): Promise<{ totalCount: number; correctCount: number }> {
+    endsEarly: boolean,
+  ): Promise<{
+    totalCount: number;
+    correctCount: number;
+    score: number | null;
+  }> {
     const cards = await tx.card.findMany({
       where: { id: { in: session.cardIds } },
       select: { id: true },
     });
     const logs = await tx.reviewLog.findMany({
       where: { sessionId: session.id },
-      select: { cardId: true, correct: true },
+      select: { cardId: true, correct: true, points: true },
       orderBy: { reviewedAt: 'asc' },
     });
-    const firstAnswers = new Map<string, boolean>();
-    for (const { cardId, correct } of logs) {
-      if (!firstAnswers.has(cardId)) firstAnswers.set(cardId, correct);
-    }
+    // Logs go with their card, so these all belong to cards that still exist.
+    const answers = [...firstAnswers(logs).values()];
 
-    const missing = cards.filter(({ id }) => !firstAnswers.has(id)).length;
-    if (missing > 0) {
+    const missing = cards.length - answers.length;
+    if (missing > 0 && !(endsEarly && answers.length > 0)) {
       throw new ConflictException({
         code: 'STUDY_SESSION_INCOMPLETE',
         message: `${missing} card(s) of this session have not been answered yet`,
       });
     }
     return {
-      totalCount: cards.length,
-      correctCount: cards.filter(({ id }) => firstAnswers.get(id)).length,
+      totalCount: answers.length,
+      correctCount: answers.filter(({ correct }) => correct).length,
+      score: SCORED_MODES.includes(session.mode)
+        ? answers.reduce((sum, { points }) => sum + (points ?? 0), 0)
+        : null,
     };
   }
 }
@@ -166,18 +217,7 @@ function storedResult(session: StudySession) {
     totalCount: session.totalCount ?? 0,
     correctCount: session.correctCount ?? 0,
     coinsEarned: session.coinsEarned ?? 0,
+    score: session.score,
     completedAt: session.completedAt ?? session.createdAt,
-  };
-}
-
-function toCompleteDto(
-  session: StudySession,
-  coinBalance: number,
-): CompleteSessionDto {
-  return {
-    sessionId: session.id,
-    coinBalance,
-    coinsCapped: session.coinsCapped,
-    ...storedResult(session),
   };
 }

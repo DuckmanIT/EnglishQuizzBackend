@@ -109,6 +109,7 @@ export class StatsService {
         accuracy: number;
         bestAccuracy: number | null;
         bestCorrect: number;
+        bestScore: number | null;
         correct: number;
         questions: number;
         coins: number;
@@ -120,6 +121,7 @@ export class StatsService {
         SUM(accuracy) AS accuracy,
         MAX(accuracy) FILTER (WHERE "totalCount" >= ${FULL_REWARD_CARDS}) AS "bestAccuracy",
         MAX("correctCount") AS "bestCorrect",
+        MAX(score) AS "bestScore",
         SUM("correctCount")::int AS correct,
         SUM("totalCount")::int AS questions,
         SUM("coinsEarned")::int AS coins,
@@ -151,7 +153,7 @@ export class StatsService {
         averageAccuracy: round3(row.accuracy / row.sessions),
         bestAccuracy: round3(row.bestAccuracy ?? 0),
         bestCorrectCount: row.bestCorrect,
-        bestScore: null,
+        bestScore: row.bestScore,
         lastCompletedAt: row.last,
       })),
     };

@@ -48,6 +48,11 @@ enum StudyMode {
   DICTATION
   MATCH
   TYPE_ANSWER
+  RHYTHM_TYPE
+  QUICK_CHOICE
+  WORD_BUILD
+  TRANSLATE
+  PRONUNCIATION
 }
 
 /// What a study session was started with. MIXED sessions hold questions of several StudyModes.
@@ -58,6 +63,11 @@ enum SessionMode {
   MATCH
   TYPE_ANSWER
   MIXED
+  RHYTHM_TYPE
+  QUICK_CHOICE
+  WORD_BUILD
+  TRANSLATE
+  PRONUNCIATION
 }
 
 enum CoinReason {
@@ -293,6 +303,7 @@ model ReviewLog {
   correct    Boolean
   answer     String? // what the user typed (dictation / type-answer)
   durationMs Int?
+  points     Int? // score of this answer, in the scored games only
   reviewedAt DateTime  @default(now())
   sessionId  String?   @db.Uuid // null when answered outside a session
 
@@ -318,6 +329,7 @@ model StudySession {
   totalCount   Int?
   correctCount Int?
   coinsCapped  Boolean     @default(false) // the daily practice limit reduced coinsEarned
+  score        Int? // scored games only; set on completion
   createdAt    DateTime    @default(now())
   completedAt  DateTime?
 
