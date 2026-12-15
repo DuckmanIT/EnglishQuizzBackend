@@ -487,6 +487,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - Lỗi: 404 `PATH_NOT_FOUND`.
 
 **Seed lộ trình** (`npm run db:seed`, mã ở `prisma/seed/`): mỗi file `prisma/seed/paths/*.json` là một lộ trình. Thêm lộ trình là thêm file, không sửa code.
+- Hiện có bốn lộ trình: IELTS cơ bản theo chủ đề (10 deck, 200 từ), IELTS nâng cao theo chủ đề (8 deck, 160 từ), Cụm từ cho Writing Task 2 (6 deck, 90 cụm), Speaking hằng ngày (6 deck, 90 cụm). Phiên âm theo giọng Anh-Anh. Một từ chỉ nằm ở một lộ trình IELTS.
 - ID của lộ trình, deck và thẻ suy ra từ `slug`, `key` của deck và từ, nên chạy lại chỉ cập nhật đúng dòng cũ, không tạo trùng và không mất tiến độ. Đừng đổi `slug` hay `key` sau khi đã seed.
 - Sửa chính tả của một từ: đổi `term` và thêm `"key": "<từ cũ>"` để giữ tiến độ của thẻ đó.
 - Bỏ một từ khỏi file: thẻ bị xoá nếu chưa ai học, còn không thì giữ lại ở cuối deck. Bỏ một deck: deck rời lộ trình nhưng không bị xoá.

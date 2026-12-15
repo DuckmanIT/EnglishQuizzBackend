@@ -1,0 +1,144 @@
+{
+  "slug": "cum-tu-writing-task-2",
+  "group": "ielts",
+  "title": "Cụm từ cho Writing Task 2",
+  "description": "Cụm từ để nêu quan điểm, so sánh, giải thích và kết bài trong bài luận Task 2.",
+  "language": "en",
+  "level": "B2",
+  "difficulty": 3,
+  "position": 2,
+  "decks": [
+    {
+      "key": "opinion",
+      "title": "Nêu quan điểm",
+      "description": "Mở bài và nói rõ bạn đồng ý tới đâu",
+      "cards": [
+        { "term": "in my view", "partOfSpeech": "phrase", "phonetic": "/ɪn ˌmaɪ ˈvjuː/", "definition": "theo quan điểm của tôi", "example": "In my view, every child should learn to swim at school.", "exampleTrans": "Theo quan điểm của tôi, mọi đứa trẻ nên được học bơi ở trường." },
+        { "term": "from my perspective", "partOfSpeech": "phrase", "phonetic": "/frəm ˌmaɪ pəˈspektɪv/", "definition": "nhìn từ góc độ của tôi", "example": "From my perspective, longer holidays would help teachers more than higher pay.", "exampleTrans": "Nhìn từ góc độ của tôi, kỳ nghỉ dài hơn sẽ giúp ích cho giáo viên nhiều hơn là tăng lương." },
+        { "term": "I firmly believe that", "partOfSpeech": "phrase", "phonetic": "/aɪ ˌfɜːmli bɪˈliːv ðət/", "definition": "tôi tin chắc rằng", "example": "I firmly believe that museums should be free for students.", "exampleTrans": "Tôi tin chắc rằng bảo tàng nên miễn phí cho học sinh, sinh viên." },
+        { "term": "it is often argued that", "partOfSpeech": "phrase", "phonetic": "/ɪt ɪz ˌɒfn ˈɑːɡjuːd ðət/", "definition": "người ta thường lập luận rằng", "example": "It is often argued that city life makes people less friendly.", "exampleTrans": "Người ta thường lập luận rằng cuộc sống thành thị khiến con người kém thân thiện hơn." },
+        { "term": "I am inclined to agree", "partOfSpeech": "phrase", "phonetic": "/aɪ əm ɪnˌklaɪnd tu əˈɡriː/", "definition": "tôi nghiêng về phía đồng ý", "example": "Some say exams cause too much stress, and I am inclined to agree.", "exampleTrans": "Một số người nói thi cử gây quá nhiều áp lực, và tôi nghiêng về phía đồng ý." },
+        { "term": "to a certain extent", "partOfSpeech": "phrase", "phonetic": "/tu ə ˌsɜːtn ɪkˈstent/", "definition": "ở một mức độ nào đó", "example": "I agree to a certain extent, but cost is not the only factor.", "exampleTrans": "Tôi đồng ý ở một mức độ nào đó, nhưng chi phí không phải là yếu tố duy nhất." },
+        { "term": "there is no doubt that", "partOfSpeech": "phrase", "phonetic": "/ðeər ɪz ˌnəʊ ˈdaʊt ðət/", "definition": "không còn nghi ngờ gì rằng", "example": "There is no doubt that regular exercise improves sleep.", "exampleTrans": "Không còn nghi ngờ gì rằng tập thể dục đều đặn giúp ngủ ngon hơn." },
+        { "term": "take the view that", "partOfSpeech": "verb phrase", "phonetic": "/ˌteɪk ðə ˈvjuː ðət/", "definition": "giữ quan điểm rằng", "example": "Some parents take the view that homework does more harm than good.", "exampleTrans": "Một số phụ huynh giữ quan điểm rằng bài tập về nhà hại nhiều hơn lợi." },
+        { "term": "hold the opposite view", "partOfSpeech": "verb phrase", "phonetic": "/ˌhəʊld ði ˌɒpəzɪt ˈvjuː/", "definition": "có quan điểm ngược lại", "example": "Many shop owners hold the opposite view and want more parking spaces.", "exampleTrans": "Nhiều chủ cửa hàng có quan điểm ngược lại và muốn thêm chỗ đỗ xe." },
+        { "term": "a matter of personal choice", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌmætər əv ˌpɜːsənl ˈtʃɔɪs/", "definition": "vấn đề thuộc về lựa chọn cá nhân", "example": "What people wear to work should be a matter of personal choice.", "exampleTrans": "Mặc gì đi làm nên là vấn đề thuộc về lựa chọn cá nhân." },
+        { "term": "strongly opposed to", "partOfSpeech": "adjective phrase", "phonetic": "/ˌstrɒŋli əˈpəʊzd tu/", "definition": "phản đối mạnh mẽ", "example": "Local fishermen are strongly opposed to the new port.", "exampleTrans": "Ngư dân địa phương phản đối mạnh mẽ việc xây cảng mới." },
+        { "term": "have mixed feelings about", "partOfSpeech": "verb phrase", "phonetic": "/hæv ˌmɪkst ˈfiːlɪŋz əbaʊt/", "definition": "nửa đồng tình, nửa băn khoăn về", "example": "I have mixed feelings about giving phones to young children.", "exampleTrans": "Tôi nửa đồng tình, nửa băn khoăn về việc cho trẻ nhỏ dùng điện thoại." },
+        { "term": "a widely held belief", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌwaɪdli held bɪˈliːf/", "definition": "niềm tin phổ biến, được nhiều người chia sẻ", "example": "It is a widely held belief that older workers learn slowly.", "exampleTrans": "Có một niềm tin phổ biến rằng lao động lớn tuổi học chậm." },
+        { "term": "make a strong case for", "partOfSpeech": "verb phrase", "phonetic": "/ˌmeɪk ə ˌstrɒŋ ˈkeɪs fɔː/", "definition": "đưa ra lý lẽ thuyết phục để ủng hộ", "example": "These accident figures make a strong case for lower speed limits.", "exampleTrans": "Những số liệu tai nạn này là lý lẽ thuyết phục để giảm giới hạn tốc độ." },
+        { "term": "beyond dispute", "partOfSpeech": "phrase", "phonetic": "/bɪˌjɒnd dɪˈspjuːt/", "definition": "không thể bàn cãi", "example": "The value of clean air is beyond dispute.", "exampleTrans": "Giá trị của không khí sạch là điều không thể bàn cãi." }
+      ]
+    },
+    {
+      "key": "two-sides",
+      "title": "Bàn luận hai mặt",
+      "description": "So sánh ưu điểm, nhược điểm và các ý kiến trái ngược",
+      "cards": [
+        { "term": "on the one hand", "partOfSpeech": "phrase", "phonetic": "/ɒn ðə ˈwʌn hænd/", "definition": "một mặt thì", "example": "On the one hand, online lessons save students hours of travel.", "exampleTrans": "Một mặt thì các bài học trực tuyến giúp học sinh bớt hàng giờ đi lại." },
+        { "term": "on the other hand", "partOfSpeech": "phrase", "phonetic": "/ɒn ði ˈʌðə hænd/", "definition": "mặt khác", "example": "On the other hand, pupils who study alone may lose motivation.", "exampleTrans": "Mặt khác, học sinh học một mình có thể mất động lực." },
+        { "term": "by contrast", "partOfSpeech": "phrase", "phonetic": "/baɪ ˈkɒntrɑːst/", "definition": "trái lại", "example": "City schools are crowded; by contrast, some village schools are half empty.", "exampleTrans": "Trường ở thành phố thì chật kín; trái lại, một số trường làng trống một nửa." },
+        { "term": "in comparison with", "partOfSpeech": "phrase", "phonetic": "/ɪn kəmˈpærɪsn wɪð/", "definition": "so với", "example": "Trains produce very little pollution in comparison with planes.", "exampleTrans": "Tàu hỏa gây ô nhiễm rất ít so với máy bay." },
+        { "term": "outweigh the drawbacks", "partOfSpeech": "verb phrase", "phonetic": "/ˌaʊtˌweɪ ðə ˈdrɔːbæks/", "definition": "lớn hơn những mặt hạn chế", "example": "For most families, the benefits of a pet outweigh the drawbacks.", "exampleTrans": "Với hầu hết gia đình, lợi ích của việc nuôi thú cưng lớn hơn những mặt hạn chế." },
+        { "term": "pros and cons", "partOfSpeech": "noun phrase", "phonetic": "/ˌprəʊz ən ˈkɒnz/", "definition": "những điểm lợi và hại", "example": "Voters need time to weigh up the pros and cons of the plan.", "exampleTrans": "Cử tri cần thời gian để cân nhắc những điểm lợi và hại của kế hoạch." },
+        { "term": "a double-edged sword", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌdʌbl edʒd ˈsɔːd/", "definition": "con dao hai lưỡi", "example": "Fame is a double-edged sword for young athletes.", "exampleTrans": "Danh tiếng là con dao hai lưỡi đối với các vận động viên trẻ." },
+        { "term": "despite the fact that", "partOfSpeech": "phrase", "phonetic": "/dɪˌspaɪt ðə ˈfækt ðət/", "definition": "mặc dù thực tế là", "example": "People keep buying bottled water despite the fact that tap water is safe.", "exampleTrans": "Mọi người vẫn mua nước đóng chai mặc dù thực tế là nước máy an toàn." },
+        { "term": "strike a balance between", "partOfSpeech": "verb phrase", "phonetic": "/ˌstraɪk ə ˈbæləns bɪtwiːn/", "definition": "tìm được sự cân bằng giữa", "example": "Schools must strike a balance between discipline and freedom.", "exampleTrans": "Nhà trường phải tìm được sự cân bằng giữa kỷ luật và tự do." },
+        { "term": "a valid point", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌvælɪd ˈpɔɪnt/", "definition": "một ý kiến xác đáng", "example": "Opponents have a valid point when they say the tax hurts poor families.", "exampleTrans": "Phe phản đối có ý kiến xác đáng khi nói rằng loại thuế này gây khó cho gia đình nghèo." },
+        { "term": "the same cannot be said for", "partOfSpeech": "phrase", "phonetic": "/ðə ˌseɪm ˌkænɒt bi ˈsed fɔː/", "definition": "không thể nói như vậy về", "example": "Phones have become cheaper, but the same cannot be said for housing.", "exampleTrans": "Điện thoại đã rẻ hơn, nhưng không thể nói như vậy về nhà ở." },
+        { "term": "while it is true that", "partOfSpeech": "phrase", "phonetic": "/waɪl ɪt ɪz ˈtruː ðət/", "definition": "tuy đúng là", "example": "While it is true that cars are convenient, they fill our streets with noise.", "exampleTrans": "Tuy đúng là ô tô tiện lợi, chúng khiến đường phố của ta đầy tiếng ồn." },
+        { "term": "a major drawback", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌmeɪdʒə ˈdrɔːbæk/", "definition": "một hạn chế lớn", "example": "The high price of solar panels is a major drawback for small farms.", "exampleTrans": "Giá cao của pin mặt trời là một hạn chế lớn đối với các nông trại nhỏ." },
+        { "term": "be that as it may", "partOfSpeech": "phrase", "phonetic": "/ˌbiː ðæt əz ɪt ˈmeɪ/", "definition": "dù vậy đi nữa", "example": "The old law was unpopular. Be that as it may, it saved lives.", "exampleTrans": "Luật cũ không được lòng dân. Dù vậy đi nữa, nó đã cứu được nhiều mạng người." },
+        { "term": "critics point out that", "partOfSpeech": "phrase", "phonetic": "/ˌkrɪtɪks ˌpɔɪnt ˈaʊt ðət/", "definition": "những người phản đối chỉ ra rằng", "example": "Critics point out that robots cannot comfort a sick child.", "exampleTrans": "Những người phản đối chỉ ra rằng robot không thể an ủi một đứa trẻ đang ốm." }
+      ]
+    },
+    {
+      "key": "cause-effect",
+      "title": "Nguyên nhân và hệ quả",
+      "description": "Giải thích vì sao và dẫn tới điều gì",
+      "cards": [
+        { "term": "as a result of", "partOfSpeech": "phrase", "phonetic": "/əz ə rɪˈzʌlt əv/", "definition": "do, là hệ quả của", "example": "Many shops closed as a result of rising rents.", "exampleTrans": "Nhiều cửa hàng đóng cửa do giá thuê tăng." },
+        { "term": "lead to a rise in", "partOfSpeech": "verb phrase", "phonetic": "/ˌliːd tu ə ˈraɪz ɪn/", "definition": "dẫn đến sự gia tăng", "example": "Cheap flights often lead to a rise in weekend tourism.", "exampleTrans": "Vé máy bay rẻ thường dẫn đến sự gia tăng du lịch cuối tuần." },
+        { "term": "play a key role in", "partOfSpeech": "verb phrase", "phonetic": "/ˌpleɪ ə ˌkiː ˈrəʊl ɪn/", "definition": "đóng vai trò then chốt trong", "example": "Grandparents play a key role in raising children here.", "exampleTrans": "Ông bà đóng vai trò then chốt trong việc nuôi dạy trẻ ở đây." },
+        { "term": "have a negative impact on", "partOfSpeech": "verb phrase", "phonetic": "/hæv ə ˌneɡətɪv ˈɪmpækt ɒn/", "definition": "có tác động tiêu cực đến", "example": "Using screens late at night can have a negative impact on memory.", "exampleTrans": "Dùng màn hình vào đêm khuya có thể có tác động tiêu cực đến trí nhớ." },
+        { "term": "stem from", "partOfSpeech": "phrasal verb", "phonetic": "/ˈstem frəm/", "definition": "bắt nguồn từ", "example": "Many arguments between neighbours stem from simple misunderstandings.", "exampleTrans": "Nhiều cuộc cãi vã giữa hàng xóm bắt nguồn từ những hiểu lầm đơn giản." },
+        { "term": "give rise to", "partOfSpeech": "verb phrase", "phonetic": "/ˌɡɪv ˈraɪz tu/", "definition": "làm nảy sinh", "example": "Unclear rules give rise to conflict among staff.", "exampleTrans": "Quy định không rõ ràng làm nảy sinh xung đột giữa các nhân viên." },
+        { "term": "the root cause of", "partOfSpeech": "noun phrase", "phonetic": "/ðə ˌruːt ˈkɔːz əv/", "definition": "nguyên nhân gốc rễ của", "example": "Low pay is the root cause of the nursing shortage.", "exampleTrans": "Lương thấp là nguyên nhân gốc rễ của tình trạng thiếu điều dưỡng." },
+        { "term": "contribute to", "partOfSpeech": "phrasal verb", "phonetic": "/kənˈtrɪbjuːt tu/", "definition": "góp phần vào, góp phần gây ra", "example": "Old heating systems contribute to poor air quality in winter.", "exampleTrans": "Hệ thống sưởi cũ góp phần gây ra chất lượng không khí kém vào mùa đông." },
+        { "term": "bring about", "partOfSpeech": "phrasal verb", "phonetic": "/ˌbrɪŋ əˈbaʊt/", "definition": "mang lại, tạo ra (sự thay đổi)", "example": "One honest speech can bring about real change.", "exampleTrans": "Một bài phát biểu chân thành có thể mang lại thay đổi thật sự." },
+        { "term": "have far-reaching consequences", "partOfSpeech": "verb phrase", "phonetic": "/hæv ˌfɑː riːtʃɪŋ ˈkɒnsɪkwənsɪz/", "definition": "có hệ quả sâu rộng", "example": "Cutting school budgets will have far-reaching consequences.", "exampleTrans": "Cắt giảm ngân sách trường học sẽ có hệ quả sâu rộng." },
+        { "term": "a vicious circle", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌvɪʃəs ˈsɜːkl/", "definition": "vòng luẩn quẩn", "example": "Debt and poor health can trap a family in a vicious circle.", "exampleTrans": "Nợ nần và sức khỏe kém có thể khiến một gia đình mắc kẹt trong vòng luẩn quẩn." },
+        { "term": "owing to", "partOfSpeech": "phrase", "phonetic": "/ˈəʊɪŋ tu/", "definition": "vì, bởi vì (trang trọng)", "example": "The match was cancelled owing to heavy snow.", "exampleTrans": "Trận đấu bị hủy vì tuyết rơi dày." },
+        { "term": "a knock-on effect", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌnɒk ɒn ɪˈfekt/", "definition": "hiệu ứng dây chuyền", "example": "A strike at one port has a knock-on effect on the whole country.", "exampleTrans": "Một cuộc đình công ở một cảng gây hiệu ứng dây chuyền lên cả nước." },
+        { "term": "pose a threat to", "partOfSpeech": "verb phrase", "phonetic": "/ˌpəʊz ə ˈθret tu/", "definition": "đe dọa, là mối đe dọa đối với", "example": "Plastic bags pose a threat to turtles and seabirds.", "exampleTrans": "Túi nhựa là mối đe dọa đối với rùa và chim biển." },
+        { "term": "take its toll on", "partOfSpeech": "verb phrase", "phonetic": "/ˌteɪk ɪts ˈtəʊl ɒn/", "definition": "gây tổn hại dần dần cho", "example": "A lifetime of heavy work took its toll on his back.", "exampleTrans": "Cả đời làm việc nặng đã gây tổn hại dần dần cho lưng của ông." }
+      ]
+    },
+    {
+      "key": "problem-solution",
+      "title": "Vấn đề và giải pháp",
+      "description": "Nêu vấn đề và đề xuất cách giải quyết",
+      "cards": [
+        { "term": "tackle the problem", "partOfSpeech": "verb phrase", "phonetic": "/ˌtækl ðə ˈprɒbləm/", "definition": "giải quyết vấn đề", "example": "Fines alone will not tackle the problem of litter.", "exampleTrans": "Chỉ phạt tiền sẽ không giải quyết được vấn đề xả rác." },
+        { "term": "take immediate action", "partOfSpeech": "verb phrase", "phonetic": "/ˌteɪk ɪˌmiːdiət ˈækʃn/", "definition": "hành động ngay lập tức", "example": "Governments should take immediate action to protect drinking water.", "exampleTrans": "Các chính phủ nên hành động ngay lập tức để bảo vệ nguồn nước uống." },
+        { "term": "raise public awareness of", "partOfSpeech": "verb phrase", "phonetic": "/ˌreɪz ˌpʌblɪk əˈweənəs əv/", "definition": "nâng cao nhận thức của công chúng về", "example": "Short films can raise public awareness of online scams.", "exampleTrans": "Phim ngắn có thể nâng cao nhận thức của công chúng về lừa đảo trên mạng." },
+        { "term": "impose a ban on", "partOfSpeech": "verb phrase", "phonetic": "/ɪmˌpəʊz ə ˈbæn ɒn/", "definition": "áp đặt lệnh cấm đối với", "example": "Several cities plan to impose a ban on petrol scooters.", "exampleTrans": "Một số thành phố dự định áp đặt lệnh cấm đối với xe tay ga chạy xăng." },
+        { "term": "a pressing issue", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌpresɪŋ ˈɪʃuː/", "definition": "vấn đề cấp bách", "example": "Affordable housing has become a pressing issue for young workers.", "exampleTrans": "Nhà ở giá phải chăng đã trở thành vấn đề cấp bách với lao động trẻ." },
+        { "term": "a long-term solution", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌlɒŋ tɜːm səˈluːʃn/", "definition": "giải pháp lâu dài", "example": "Building more roads is not a long-term solution to congestion.", "exampleTrans": "Xây thêm đường không phải là giải pháp lâu dài cho ùn tắc." },
+        { "term": "allocate more funding to", "partOfSpeech": "verb phrase", "phonetic": "/ˌæləkeɪt mɔː ˈfʌndɪŋ tu/", "definition": "phân bổ thêm kinh phí cho", "example": "The state should allocate more funding to rural hospitals.", "exampleTrans": "Nhà nước nên phân bổ thêm kinh phí cho các bệnh viện nông thôn." },
+        { "term": "introduce stricter laws", "partOfSpeech": "verb phrase", "phonetic": "/ˌɪntrədjuːs ˌstrɪktə ˈlɔːz/", "definition": "ban hành luật nghiêm khắc hơn", "example": "One option is to introduce stricter laws on food labels.", "exampleTrans": "Một lựa chọn là ban hành luật nghiêm khắc hơn về nhãn thực phẩm." },
+        { "term": "a viable alternative to", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌvaɪəbl ɔːlˈtɜːnətɪv tu/", "definition": "phương án khả thi thay cho", "example": "For short trips, cycling is a viable alternative to driving.", "exampleTrans": "Với những quãng đường ngắn, đạp xe là phương án khả thi thay cho lái xe." },
+        { "term": "turn a blind eye to", "partOfSpeech": "idiom", "phonetic": "/ˌtɜːn ə ˌblaɪnd ˈaɪ tu/", "definition": "nhắm mắt làm ngơ trước", "example": "Schools cannot turn a blind eye to bullying.", "exampleTrans": "Nhà trường không thể nhắm mắt làm ngơ trước nạn bắt nạt." },
+        { "term": "in the long run", "partOfSpeech": "phrase", "phonetic": "/ɪn ðə ˈlɒŋ rʌn/", "definition": "về lâu dài", "example": "A well-built house costs more now but saves money in the long run.", "exampleTrans": "Một ngôi nhà xây tốt lúc này tốn hơn nhưng về lâu dài lại tiết kiệm tiền." },
+        { "term": "it is high time", "partOfSpeech": "phrase", "phonetic": "/ɪt ɪz ˌhaɪ ˈtaɪm/", "definition": "đã đến lúc (đáng lẽ phải làm từ lâu)", "example": "It is high time we treated carers with more respect.", "exampleTrans": "Đã đến lúc chúng ta phải tôn trọng người làm nghề chăm sóc hơn." },
+        { "term": "a step in the right direction", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌstep ɪn ðə ˌraɪt dəˈrekʃn/", "definition": "một bước đi đúng hướng", "example": "The new cycle lanes are a step in the right direction.", "exampleTrans": "Các làn đường xe đạp mới là một bước đi đúng hướng." },
+        { "term": "put pressure on", "partOfSpeech": "verb phrase", "phonetic": "/ˌpʊt ˈpreʃər ɒn/", "definition": "gây áp lực lên", "example": "Customers can put pressure on brands to use less plastic.", "exampleTrans": "Khách hàng có thể gây áp lực lên các nhãn hàng để họ dùng ít nhựa hơn." },
+        { "term": "a one-size-fits-all approach", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌwʌn saɪz fɪts ˈɔːl əprəʊtʃ/", "definition": "cách làm áp dụng chung cho mọi trường hợp", "example": "A one-size-fits-all approach rarely works in education.", "exampleTrans": "Cách làm áp dụng chung cho mọi trường hợp hiếm khi hiệu quả trong giáo dục." }
+      ]
+    },
+    {
+      "key": "evidence",
+      "title": "Dẫn chứng và mức độ",
+      "description": "Đưa ví dụ, số liệu và tránh nói quá",
+      "cards": [
+        { "term": "for instance", "partOfSpeech": "phrase", "phonetic": "/fər ˈɪnstəns/", "definition": "chẳng hạn", "example": "Some jobs, for instance nursing, will always need people.", "exampleTrans": "Một số nghề, chẳng hạn điều dưỡng, sẽ luôn cần con người." },
+        { "term": "a case in point", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌkeɪs ɪn ˈpɔɪnt/", "definition": "một ví dụ điển hình", "example": "Low islands suffer most from rising seas, and the Maldives is a case in point.", "exampleTrans": "Các đảo thấp chịu thiệt nhiều nhất khi nước biển dâng, và Maldives là một ví dụ điển hình." },
+        { "term": "according to", "partOfSpeech": "phrase", "phonetic": "/əˈkɔːdɪŋ tu/", "definition": "theo (nguồn tin, ai đó)", "example": "According to the survey, most students prefer morning classes.", "exampleTrans": "Theo khảo sát, phần lớn sinh viên thích học buổi sáng hơn." },
+        { "term": "research suggests that", "partOfSpeech": "phrase", "phonetic": "/rɪˌsɜːtʃ səˈdʒests ðət/", "definition": "nghiên cứu cho thấy rằng", "example": "Research suggests that children read more when they choose their own books.", "exampleTrans": "Nghiên cứu cho thấy rằng trẻ đọc nhiều hơn khi được tự chọn sách." },
+        { "term": "a growing body of evidence", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌɡrəʊɪŋ ˌbɒdi əv ˈevɪdəns/", "definition": "ngày càng nhiều bằng chứng", "example": "There is a growing body of evidence that noise harms our health.", "exampleTrans": "Ngày càng có nhiều bằng chứng cho thấy tiếng ồn có hại cho sức khỏe." },
+        { "term": "a clear illustration of", "partOfSpeech": "noun phrase", "phonetic": "/ə ˌklɪər ɪləˈstreɪʃn əv/", "definition": "minh họa rõ ràng cho", "example": "The empty mall is a clear illustration of how shopping has changed.", "exampleTrans": "Trung tâm mua sắm vắng tanh là minh họa rõ ràng cho việc cách mua sắm đã thay đổi." },
+        { "term": "tend to", "partOfSpeech": "verb phrase", "phonetic": "/ˈtend tu/", "definition": "có xu hướng, thường hay", "example": "People tend to spend more when they pay by card.", "exampleTrans": "Mọi người có xu hướng chi nhiều hơn khi trả bằng thẻ." },
+        { "term": "in the majority of cases", "partOfSpeech": "phrase", "phonetic": "/ɪn ðə məˌdʒɒrəti əv ˈkeɪsɪz/", "definition": "trong phần lớn trường hợp", "example": "In the majority of cases, the patient recovers without surgery.", "exampleTrans": "Trong phần lớn trường hợp, bệnh nhân hồi phục mà không cần phẫu thuật." },
+        { "term": "it is estimated that", "partOfSpeech": "phrase", "phonetic": "/ɪt ɪz ˈestɪmeɪtɪd ðət/", "definition": "người ta ước tính rằng", "example": "It is estimated that the bridge will cost forty million dollars.", "exampleTrans": "Người ta ước tính rằng cây cầu sẽ tốn bốn mươi triệu đô la." },
+        { "term": "a significant proportion of", "partOfSpeech": "noun phrase", "phonetic": "/ə sɪɡˌnɪfɪkənt prəˈpɔːʃn əv/", "definition": "một tỷ lệ đáng kể của", "example": "A significant proportion of food is thrown away uneaten.", "exampleTrans": "Một tỷ lệ đáng kể thực phẩm bị vứt đi khi chưa ăn." },
+        { "term": "in particular", "partOfSpeech": "phrase", "phonetic": "/ɪn pəˈtɪkjələ/", "definition": "đặc biệt là, nói riêng", "example": "Older drivers, in particular, find night driving difficult.", "exampleTrans": "Đặc biệt là những người lái xe lớn tuổi thấy khó lái xe ban đêm." },
+        { "term": "take into account", "partOfSpeech": "verb phrase", "phonetic": "/ˌteɪk ˌɪntu əˈkaʊnt/", "definition": "tính đến, xét đến", "example": "Planners should take into account the needs of wheelchair users.", "exampleTrans": "Các nhà quy hoạch nên tính đến nhu cầu của người dùng xe lăn." },
+        { "term": "in other words", "partOfSpeech": "phrase", "phonetic": "/ɪn ˈʌðə wɜːdz/", "definition": "nói cách khác", "example": "The shop was \"resting\"; in other words, it had closed for good.", "exampleTrans": "Cửa hàng \"tạm nghỉ\"; nói cách khác, nó đã đóng cửa hẳn." },
+        { "term": "generally speaking", "partOfSpeech": "phrase", "phonetic": "/ˌdʒenrəli ˈspiːkɪŋ/", "definition": "nói chung", "example": "Generally speaking, smaller classes produce better results.", "exampleTrans": "Nói chung, lớp ít học sinh hơn cho kết quả tốt hơn." },
+        { "term": "common knowledge", "partOfSpeech": "noun phrase", "phonetic": "/ˌkɒmən ˈnɒlɪdʒ/", "definition": "điều ai cũng biết", "example": "It is common knowledge that smoking damages the lungs.", "exampleTrans": "Ai cũng biết rằng hút thuốc làm hại phổi." }
+      ]
+    },
+    {
+      "key": "linking-conclusion",
+      "title": "Liên kết và kết bài",
+      "description": "Nối ý cho mạch lạc và chốt lại bài viết",
+      "cards": [
+        { "term": "in conclusion", "partOfSpeech": "phrase", "phonetic": "/ɪn kənˈkluːʒn/", "definition": "kết luận lại", "example": "In conclusion, technology should support teachers, not replace them.", "exampleTrans": "Kết luận lại, công nghệ nên hỗ trợ giáo viên chứ không thay thế họ." },
+        { "term": "to sum up", "partOfSpeech": "phrase", "phonetic": "/tə ˌsʌm ˈʌp/", "definition": "tóm lại", "example": "To sum up, both parents and schools share this duty.", "exampleTrans": "Tóm lại, cả phụ huynh lẫn nhà trường đều có chung trách nhiệm này." },
+        { "term": "all things considered", "partOfSpeech": "phrase", "phonetic": "/ˌɔːl θɪŋz kənˈsɪdəd/", "definition": "sau khi cân nhắc mọi mặt", "example": "All things considered, living abroad is worth the difficulties.", "exampleTrans": "Sau khi cân nhắc mọi mặt, sống ở nước ngoài xứng đáng với những khó khăn phải trải qua." },
+        { "term": "for the reasons mentioned above", "partOfSpeech": "phrase", "phonetic": "/fə ðə ˌriːznz ˌmenʃnd əˈbʌv/", "definition": "vì những lý do nêu trên", "example": "For the reasons mentioned above, I support a shorter working week.", "exampleTrans": "Vì những lý do nêu trên, tôi ủng hộ tuần làm việc ngắn hơn." },
+        { "term": "first and foremost", "partOfSpeech": "phrase", "phonetic": "/ˌfɜːst ən ˈfɔːməʊst/", "definition": "trước hết và quan trọng nhất", "example": "First and foremost, a hospital must be clean.", "exampleTrans": "Trước hết và quan trọng nhất, bệnh viện phải sạch sẽ." },
+        { "term": "what is more", "partOfSpeech": "phrase", "phonetic": "/ˌwɒt ɪz ˈmɔː/", "definition": "hơn nữa", "example": "Walking is free; what is more, it needs no special equipment.", "exampleTrans": "Đi bộ không tốn tiền; hơn nữa, nó không cần dụng cụ đặc biệt." },
+        { "term": "in addition to", "partOfSpeech": "phrase", "phonetic": "/ɪn əˈdɪʃn tu/", "definition": "ngoài, bên cạnh", "example": "In addition to saving energy, the new windows keep out noise.", "exampleTrans": "Ngoài việc tiết kiệm năng lượng, cửa sổ mới còn ngăn tiếng ồn." },
+        { "term": "with regard to", "partOfSpeech": "phrase", "phonetic": "/wɪð rɪˈɡɑːd tu/", "definition": "về, liên quan đến", "example": "With regard to safety, electric trains have an excellent record.", "exampleTrans": "Về an toàn, tàu điện có thành tích rất tốt." },
+        { "term": "provided that", "partOfSpeech": "phrase", "phonetic": "/prəˈvaɪdɪd ðət/", "definition": "miễn là, với điều kiện là", "example": "Teenagers can work part-time, provided that their studies do not suffer.", "exampleTrans": "Thanh thiếu niên có thể làm thêm, miễn là việc học không bị ảnh hưởng." },
+        { "term": "on balance", "partOfSpeech": "phrase", "phonetic": "/ɒn ˈbæləns/", "definition": "xét cả hai mặt, nhìn chung", "example": "On balance, I think the advantages of tourism are greater.", "exampleTrans": "Xét cả hai mặt, tôi cho rằng lợi ích của du lịch lớn hơn." },
+        { "term": "this essay will examine", "partOfSpeech": "phrase", "phonetic": "/ðɪs ˌeseɪ wɪl ɪɡˈzæmɪn/", "definition": "bài viết này sẽ xem xét", "example": "This essay will examine the causes of this trend and suggest two solutions.", "exampleTrans": "Bài viết này sẽ xem xét nguyên nhân của xu hướng này và đề xuất hai giải pháp." },
+        { "term": "in light of", "partOfSpeech": "phrase", "phonetic": "/ɪn ˈlaɪt əv/", "definition": "xét theo, dựa trên (thông tin mới)", "example": "In light of these results, the school changed its timetable.", "exampleTrans": "Dựa trên những kết quả này, trường đã đổi thời khóa biểu." },
+        { "term": "not to mention", "partOfSpeech": "phrase", "phonetic": "/ˌnɒt tə ˈmenʃn/", "definition": "chưa kể đến", "example": "Owning a car means paying for fuel and repairs, not to mention insurance.", "exampleTrans": "Sở hữu ô tô nghĩa là phải trả tiền xăng và sửa chữa, chưa kể đến bảo hiểm." },
+        { "term": "in the foreseeable future", "partOfSpeech": "phrase", "phonetic": "/ɪn ðə fɔːˌsiːəbl ˈfjuːtʃə/", "definition": "trong tương lai gần", "example": "Paper books will not disappear in the foreseeable future.", "exampleTrans": "Sách giấy sẽ không biến mất trong tương lai gần." },
+        { "term": "as opposed to", "partOfSpeech": "phrase", "phonetic": "/əz əˈpəʊzd tu/", "definition": "thay vì, trái với", "example": "Children learn best by doing, as opposed to simply listening.", "exampleTrans": "Trẻ học tốt nhất bằng cách làm, thay vì chỉ ngồi nghe." }
+      ]
+    }
+  ]
+}
