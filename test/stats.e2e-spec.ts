@@ -107,6 +107,7 @@ describe('Stats (e2e)', () => {
         accuracy30d: null,
         currentStreak: 0,
         longestStreak: 0,
+        shieldedDays: [],
         studiedToday: false,
       });
     });

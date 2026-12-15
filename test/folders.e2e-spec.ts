@@ -76,6 +76,7 @@ describe('Folders, sharing and community (e2e)', () => {
           id: alice.userId,
           displayName: 'Alice',
           avatarUrl: expect.any(String),
+          avatarId: null,
         },
         createdAt: expect.any(String),
         updatedAt: expect.any(String),

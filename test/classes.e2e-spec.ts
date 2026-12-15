@@ -7,7 +7,7 @@ import {
   type TestApp,
 } from './helpers.js';
 
-type Method = 'get' | 'post' | 'patch' | 'delete';
+type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 interface Person {
   userId: string;
   auth: string;
@@ -497,6 +497,30 @@ describe('Classes (e2e)', () => {
       expect(JSON.stringify(res.body)).not.toContain('@example.com');
       expect(JSON.stringify(res.body)).not.toContain(joinCode);
       expect(res.body.assignments[0].myProgress.studiedCount).toBe(0);
+    });
+
+    it('shows the equipped shop avatar wherever a person appears', async () => {
+      const equip = (who: Person, avatarId: string) =>
+        call(who, 'put', '/me/equipment', { avatarId }).expect(200);
+      await equip(owner, 'avatar-snail');
+      await equip(member, 'avatar-cloud');
+      const avatars = (rows: { user: { id: string; avatarId: unknown } }[]) =>
+        rows.map(({ user }) => [user.id, user.avatarId]);
+
+      const detail = await call(other, 'get', `/classes/${classId}`);
+      expect(detail.body.owner.avatarId).toBe('avatar-snail');
+      expect(avatars(detail.body.members)).toEqual([
+        [owner.userId, 'avatar-snail'],
+        [member.userId, 'avatar-cloud'],
+        [other.userId, null],
+      ]);
+      const list = await call(other, 'get', '/classes');
+      expect(list.body.items[0].owner.avatarId).toBe('avatar-snail');
+      const progress = await call(owner, 'get', `/classes/${classId}/progress`);
+      expect(avatars(progress.body.members)).toEqual([
+        [member.userId, 'avatar-cloud'],
+        [other.userId, null],
+      ]);
     });
 
     it('lets the owner edit and delete, keeping decks and progress', async () => {
