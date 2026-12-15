@@ -269,7 +269,7 @@ export class StudyService {
       }[]
     >`
       SELECT d.id AS "deckId", d.title, d."cardCount",
-        COUNT(cp."cardId") FILTER (WHERE cp.state <> 'NEW' AND cp.due <= now()) AS "dueCount",
+        COUNT(cp."cardId") FILTER (WHERE cp.state <> 'NEW' AND cp.due <= ${new Date()}) AS "dueCount",
         COUNT(cp."cardId") AS "studiedCount"
       FROM "Deck" d
       LEFT JOIN "Card" c ON c."deckId" = d.id
