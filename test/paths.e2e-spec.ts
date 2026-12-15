@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import {
   parseSeedPath,
@@ -401,7 +402,15 @@ describe('Learning paths (e2e)', () => {
       const files = readSeedPaths();
       for (const file of files) await seedPath(t.prisma, file);
       const before = await counts();
-      expect(before).toEqual({ paths: 1, decks: 3, items: 3, cards: 30 });
+      const deckSizes = files.map(({ decks }) =>
+        decks.map((d) => d.cards.length),
+      );
+      expect(before).toEqual({
+        paths: files.length,
+        decks: deckSizes.flat().length,
+        items: deckSizes.flat().length,
+        cards: deckSizes.flat().reduce((sum, size) => sum + size, 0),
+      });
       for (const file of files) {
         expect(await seedPath(t.prisma, file)).toEqual({
           slug: file.slug,
@@ -412,9 +421,80 @@ describe('Learning paths (e2e)', () => {
         });
       }
       expect(await counts()).toEqual(before);
-      const body = await detail(files[0].slug);
-      expect(body.decks.map((d: { cardCount: number }) => d.cardCount)).toEqual(
-        [10, 10, 10],
+      for (const [i, { slug }] of files.entries()) {
+        const body = await detail(slug);
+        expect(
+          body.decks.map((d: { cardCount: number }) => d.cardCount),
+        ).toEqual(deckSizes[i]);
+      }
+    });
+
+    it('extends the basic IELTS path already in production without losing progress', async () => {
+      const v1 = parseSeedPath(
+        JSON.parse(readFileSync('test/fixtures/ielts-basic-v1.json', 'utf8')),
+        'ielts-basic-v1.json',
+      );
+      await seedPath(t.prisma, v1);
+      const before = await detail(v1.slug);
+      const oldCards = await t.prisma.card.findMany();
+      expect(oldCards).toHaveLength(30);
+
+      // Every old card studied through the API, so progress, logs and a finished session exist.
+      await t.prisma.user.update({
+        where: { id: alice.userId },
+        data: { dailyNewLimit: 100 },
+      });
+      const post = (path: string, body: Record<string, unknown> = {}) =>
+        http()
+          .post(`/api/v1${path}`)
+          .set('Authorization', alice.auth)
+          .send(body)
+          .expect(200);
+      const session = (
+        await post('/study/sessions', {
+          pathId: before.id,
+          mode: 'FLIP',
+          limit: 30,
+        })
+      ).body;
+      expect(session.questions).toHaveLength(30);
+      for (const { cardId } of session.questions) {
+        await post('/study/answers', {
+          sessionId: session.id,
+          cardId,
+          mode: 'FLIP',
+          rating: 'GOOD',
+        });
+      }
+      await post(`/study/sessions/${session.id}/complete`);
+      const studied = async () => ({
+        progress: await t.prisma.cardProgress.findMany({
+          orderBy: { cardId: 'asc' },
+        }),
+        logs: await t.prisma.reviewLog.findMany({ orderBy: { id: 'asc' } }),
+      });
+      const studiedBefore = await studied();
+      expect(studiedBefore.progress).toHaveLength(30);
+
+      const latest = readSeedPaths().find(({ slug }) => slug === v1.slug);
+      const report = await seedPath(t.prisma, latest as SeedPath);
+      const size = latest!.decks.flatMap(({ cards }) => cards).length;
+      expect(report).toMatchObject({ created: size - 30, deleted: 0, kept: 0 });
+
+      expect(await studied()).toEqual(studiedBefore);
+      const after = await detail(v1.slug);
+      expect(after).toMatchObject({
+        id: before.id,
+        cardCount: size,
+        studiedCount: 30,
+      });
+      const ids = (body: { decks: { id: string }[] }) =>
+        body.decks.map(({ id }) => id);
+      expect(ids(after).slice(0, 3)).toEqual(ids(before));
+      const newIds = (await t.prisma.card.findMany()).map(({ id }) => id);
+      expect(newIds).toHaveLength(size);
+      expect(newIds).toEqual(
+        expect.arrayContaining(oldCards.map(({ id }) => id)),
       );
     });
 

@@ -497,6 +497,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - ID của lộ trình, deck và thẻ suy ra từ `slug`, `key` của deck và từ, nên chạy lại chỉ cập nhật đúng dòng cũ, không tạo trùng và không mất tiến độ. Đừng đổi `slug` hay `key` sau khi đã seed.
 - Sửa chính tả của một từ: đổi `term` và thêm `"key": "<từ cũ>"` để giữ tiến độ của thẻ đó.
 - Bỏ một từ khỏi file: thẻ bị xoá nếu chưa ai học, còn không thì giữ lại ở cuối deck. Bỏ một deck: deck rời lộ trình nhưng không bị xoá.
+- `prisma/seed/content-check.spec.ts` (chạy cùng `npm test`) chặn thiếu trường, trùng từ, trùng nghĩa, trùng ví dụ trong một lộ trình, và ví dụ không chứa từ.
 - Mọi file được kiểm tra trước khi ghi. Nội dung phải tự soạn, không chép danh sách từ hay câu ví dụ từ nguồn có bản quyền.
 - Không chạy tự động khi deploy. Script từ chối database không ở máy nếu thiếu `--allow-remote`.
 
