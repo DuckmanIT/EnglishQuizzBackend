@@ -1,6 +1,6 @@
 # EnglishQuizz Backend
 
-API cho EnglishQuizz — ứng dụng học từ vựng (clone [openquiz.ai](https://openquiz.ai/)): flashcard, spaced repetition (FSRS), luyện chính tả, lộ trình học, và các tính năng AI.
+API cho EnglishQuizz — ứng dụng học từ vựng dùng riêng trong gia đình, tham khảo bố cục và tính năng của [luyentu.com](https://luyentu.com/): flashcard, spaced repetition (FSRS), nhiều chế độ luyện tập, lộ trình học, và AI tạo từ.
 
 - Thiết kế: [`docs/DESIGN.md`](docs/DESIGN.md)
 - Frontend: [DuckmanIT/EnglishQuizz](https://github.com/DuckmanIT/EnglishQuizz)
@@ -28,6 +28,15 @@ npm run start:dev           # http://localhost:4000
 
 - **Localhost:** `.env` + `docker compose`, như trên.
 - **Production:** chỉ deploy từ `main` sau khi CI (lint, typecheck, test, build, docker build) pass — xem [`.github/workflows/ci.yml`](.github/workflows/ci.yml) và mục "Môi trường & quy trình deploy" trong [`docs/DESIGN.md`](docs/DESIGN.md).
+
+### Giới hạn người đăng nhập
+
+`AUTH_ALLOWED_EMAILS` là danh sách email được đăng nhập, cách nhau bằng dấu phẩy, không phân biệt hoa thường. Ví dụ: `AUTH_ALLOWED_EMAILS=a@example.com,b@example.com`.
+
+- **Để trống:** ai có tài khoản Google đã xác minh email đều đăng nhập được.
+- **Có giá trị:** email khác bị từ chối với mã `AUTH_EMAIL_NOT_ALLOWED` (403). Phiên cũ của email đó không làm mới được nữa; access token đã cấp còn dùng được tới khi hết hạn, tối đa 15 phút theo mặc định.
+- **Giá trị sai** (ví dụ chỉ có dấu phẩy, hoặc dùng dấu `;`): server không khởi động, để không vô tình mở cửa cho mọi người.
+- Chỉ điền email thật vào `.env` ở máy hoặc biến môi trường trên nền tảng hosting, không commit.
 
 ## Scripts
 
