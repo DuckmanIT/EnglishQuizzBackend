@@ -11,14 +11,19 @@ import {
   paginationArgs,
   type PaginationQueryDto,
 } from '../common/pagination.js';
-import { containsText } from '../common/search.js';
+import { textSearch } from '../common/search.js';
 import {
   canEdit,
   canRead,
   DecksService,
   MAX_CARDS_PER_DECK,
 } from '../decks/decks.service.js';
-import type { Card, CardProgress, Prisma } from '../generated/prisma/client.js';
+import type {
+  Card,
+  CardProgress,
+  Deck,
+  Prisma,
+} from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MATURE_INTERVAL_DAYS } from '../stats/stats.service.js';
 import { studiedDeck } from '../study/deck-scope.js';
@@ -33,6 +38,7 @@ import type {
   ImportResultDto,
   ListWordsQueryDto,
   UpdateCardDto,
+  WordDto,
   WordListDto,
   WordStatus,
 } from './dto/card.dto.js';
@@ -110,7 +116,7 @@ export class CardsService {
       AND: [
         scope,
         query.deckId ? { deckId: query.deckId } : {},
-        query.q ? matchesText(query.q) : {},
+        query.q ? textSearch(query.q, ['term', 'definition']) : {},
         statusWhere(user.id, query.status),
       ],
     };
@@ -129,15 +135,9 @@ export class CardsService {
     ]);
 
     return {
-      items: cards.map(({ deck, progress: [progress], ...card }) => ({
-        ...toCardDto(card),
-        progress: progress ? toProgressDto(progress) : null,
-        deckTitle: deck.title,
-        isOwner: canEdit(user, deck),
-        isMastered:
-          progress?.state === 'REVIEW' &&
-          progress.scheduledDays >= MATURE_INTERVAL_DAYS,
-      })),
+      items: cards.map(({ progress: [progress], ...card }) =>
+        toWordDto(user, card, progress),
+      ),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -294,12 +294,6 @@ export class CardsService {
   }
 }
 
-export function matchesText(text: string): Prisma.CardWhereInput {
-  return {
-    OR: [{ term: containsText(text) }, { definition: containsText(text) }],
-  };
-}
-
 function statusWhere(
   userId: string,
   status: WordStatus,
@@ -330,6 +324,22 @@ function statusWhere(
 function toProgressDto(progress: CardProgress): CardProgressDto {
   const { state, due, lastReview, reps, lapses } = progress;
   return { state, due, lastReview, reps, lapses };
+}
+
+export function toWordDto(
+  user: AuthUser,
+  card: Card & { deck: Deck },
+  progress?: CardProgress,
+): WordDto {
+  return {
+    ...toCardDto(card),
+    progress: progress ? toProgressDto(progress) : null,
+    deckTitle: card.deck.title,
+    isOwner: canEdit(user, card.deck),
+    isMastered:
+      progress?.state === 'REVIEW' &&
+      progress.scheduledDays >= MATURE_INTERVAL_DAYS,
+  };
 }
 
 /** An empty optional field means "clear it". */

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { paginationArgs } from '../common/pagination.js';
-import { containsText } from '../common/search.js';
+import { textSearch } from '../common/search.js';
 import { DecksService, toDeckDto } from '../decks/decks.service.js';
 import {
   sharedFolderInclude,
@@ -137,12 +137,5 @@ export class CommunityService {
 }
 
 function matches(text: string | undefined) {
-  return text
-    ? {
-        OR: [
-          { title: containsText(text) },
-          { description: containsText(text) },
-        ],
-      }
-    : {};
+  return text ? textSearch(text, ['title', 'description']) : {};
 }

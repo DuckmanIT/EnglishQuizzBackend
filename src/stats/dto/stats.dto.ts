@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
+import { SessionMode } from '../../generated/prisma/enums.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -102,6 +103,76 @@ export class ForecastQueryDto {
   @Min(1)
   @Max(365)
   days: number = 30;
+}
+
+export class PracticeStatsQueryDto {
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 365,
+    description: 'Last N local days, today included; omitted = all time',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  days?: number;
+}
+
+export class ModeStatsDto {
+  @ApiProperty({ enum: SessionMode, enumName: 'SessionMode' })
+  mode: SessionMode;
+
+  @ApiProperty()
+  sessionCount: number;
+
+  @ApiProperty({ description: '0–1' })
+  averageAccuracy: number;
+
+  @ApiProperty({
+    description: '0–1, over sessions of 5+ questions; 0 without any',
+  })
+  bestAccuracy: number;
+
+  @ApiProperty({ description: 'Most correct answers in one session' })
+  bestCorrectCount: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Best score, for the modes that have one',
+  })
+  bestScore: number | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  lastCompletedAt: Date;
+}
+
+export class PracticeStatsDto {
+  @ApiProperty({ description: 'Completed sessions' })
+  sessionCount: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: '0–1, average over sessions; null without any',
+  })
+  averageAccuracy: number | null;
+
+  @ApiProperty()
+  totalCorrect: number;
+
+  @ApiProperty()
+  totalQuestions: number;
+
+  @ApiProperty()
+  totalCoins: number;
+
+  @ApiProperty({
+    type: [ModeStatsDto],
+    description: 'Only modes practised in the period, most sessions first',
+  })
+  byMode: ModeStatsDto[];
 }
 
 export class ForecastDayDto {

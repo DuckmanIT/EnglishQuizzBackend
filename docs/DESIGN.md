@@ -229,16 +229,35 @@ model ReviewLog {              // lịch sử mỗi lần trả lời — phục
   @@index([sessionId])
 }
 
+model UserSettings {           // cài đặt luyện tập; chưa có dòng = mọi giá trị mặc định
+  userId             String  @id
+  soundEnabled       Boolean @default(true)
+  soundVolume        Int     @default(70)
+  secondsPerQuestion Int?                   // null = không giới hạn giờ
+  autoAdvance        Boolean @default(false)
+  autoAdvanceDelayMs Int     @default(1500)
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model StudyHint {              // số gợi ý đã dùng cho một câu của phiên
+  sessionId String
+  cardId    String
+  count     Int
+  @@id([sessionId, cardId])
+}
+
 model StudySession {           // một lượt luyện tập
   id           String      @id @default(uuid())
   userId       String
   deckId       String?                      // null nếu học nhiều deck, hoặc deck đã bị xoá
   pathId       String?                      // có giá trị nếu học cả lộ trình
   mode         SessionMode
+  isPractice   Boolean     @default(false)  // luyện tự do: từ chưa tới hạn giữ nguyên lịch
   cardIds      String[]
   coinsEarned  Int?                         // 3 số này và completedAt ghi một lần lúc hoàn thành
   totalCount   Int?
   correctCount Int?
+  coinsCapped  Boolean     @default(false)  // coin bị giảm vì chạm mức luyện tự do trong ngày
   createdAt    DateTime    @default(now())
   completedAt  DateTime?
   user         User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -406,6 +425,9 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
   - `MIXED` (giao diện gọi là "Hỗn hợp"): mỗi câu một chế độ. Thẻ mới luân phiên FLIP, MULTIPLE_CHOICE; thẻ đã học luân phiên MULTIPLE_CHOICE, TYPE_ANSWER, DICTATION; không có MATCH. Mỗi câu trả `mode` thật của nó; `ReviewLog.mode` cũng ghi chế độ thật.
 - **Phiên học:** `POST /study/sessions` lưu một `StudySession` và trả `id` (`null` khi không có câu hỏi). Gửi `sessionId` kèm mỗi câu trả lời; client không gửi vẫn được chấm như cũ nhưng không có coin. Lỗi: 404 `STUDY_SESSION_NOT_FOUND`, 400 `STUDY_SESSION_MISMATCH` (thẻ ngoài phiên, hoặc sai chế độ), 409 `STUDY_SESSION_COMPLETED`.
 - **Hoàn thành và coin:** `POST /study/sessions/:id/complete` yêu cầu mọi thẻ còn tồn tại trong phiên đã được trả lời (thiếu → 409 `STUDY_SESSION_INCOMPLETE`). Điểm tính theo câu trả lời đầu tiên của mỗi thẻ; trả lời sai vẫn được coin. Mức thưởng: FLIP 5, MULTIPLE_CHOICE 10, MATCH 10, TYPE_ANSWER 10, DICTATION 15, MIXED 20; phiên có n < 5 thẻ được `ceil(mức × n / 5)`. Đánh dấu hoàn thành, ghi sổ và cộng số dư nằm trong một transaction; gọi lại hay gọi đồng thời chỉ cộng một lần và trả đúng kết quả đã lưu.
+- **Luyện tự do** (`isPractice`): `pool: "ALL"` lấy mọi từ trong phạm vi (đến hạn, rồi đã học theo thứ tự ngẫu nhiên, rồi chưa học, không theo giới hạn từ mới mỗi ngày); `replayOf` làm lại các từ của một phiên cũ. Từ đã học mà chưa tới hạn giữ nguyên lịch ôn (`rescheduled: false`) vì ôn sớm theo ý thích không phản ánh trí nhớ; câu trả lời vẫn ghi `ReviewLog`. Các phiên này cho tối đa 100 coin mỗi ngày địa phương (`PRACTICE_DAILY_COINS`), khoá dòng `User` khi tính nên hoàn thành đồng thời không vượt mức.
+- **Gợi ý** (`src/study/hints.ts`): `TYPE_ANSWER`, `DICTATION` có `pattern` và `maxHints`. `POST /study/hints` mở thêm một chữ, tối đa 3 lần, đếm ở server trong `StudyHint`. Đúng sau khi dùng gợi ý thì rating cao nhất là HARD.
+- **6 cấp ghi nhớ** (`src/study/levels.ts`) suy ra từ trạng thái FSRS, không lưu riêng: 1 đang học/học lại; còn lại theo khoảng ôn 1–3, 4–9, 10–20, 21–59, từ 60 ngày. Cấp 5 và 6 cộng lại bằng `matureCards`.
 - **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó. `deckId` và `deckTitle` là `null` nếu học nhiều deck, deck đã xoá, hoặc chủ deck đã chuyển sang riêng tư. Phiên học cả lộ trình có `pathId` và `pathTitle`.
 - `POST /study/answers` trả `{ correct, rating, expected, distance?, state, due, scheduledDays }`; lỗi `STUDY_RATING_REQUIRED` (FLIP thiếu rating), `STUDY_ANSWER_REQUIRED`, `CARD_NOT_FOUND`.
 
@@ -437,6 +459,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/me` | Thông tin user + gói + quota + `coinBalance` |
 | PATCH | `/me` | Cập nhật tên, ngôn ngữ mẹ đẻ/đang học, giới hạn thẻ mới, timezone |
 | DELETE | `/me` | Xoá tài khoản |
+| GET / PATCH | `/me/settings` | Cài đặt luyện tập: âm thanh, giờ mỗi câu, tự chuyển câu (`src/settings/`) |
 
 ### Decks & Cards
 | Method | Path | Mô tả |
@@ -498,6 +521,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - ID của lộ trình, deck và thẻ suy ra từ `slug`, `key` của deck và từ, nên chạy lại chỉ cập nhật đúng dòng cũ, không tạo trùng và không mất tiến độ. Đừng đổi `slug` hay `key` sau khi đã seed.
 - Sửa chính tả của một từ: đổi `term` và thêm `"key": "<từ cũ>"` để giữ tiến độ của thẻ đó.
 - Bỏ một từ khỏi file: thẻ bị xoá nếu chưa ai học, còn không thì giữ lại ở cuối deck. Bỏ một deck: deck rời lộ trình nhưng không bị xoá.
+- `prisma/seed/content-check.spec.ts` (chạy cùng `npm test`) chặn thiếu trường, trùng từ, trùng nghĩa, trùng ví dụ trong một lộ trình, và ví dụ không chứa từ.
 - Mọi file được kiểm tra trước khi ghi. Nội dung phải tự soạn, không chép danh sách từ hay câu ví dụ từ nguồn có bản quyền.
 - Không chạy tự động khi deploy. Script từ chối database không ở máy nếu thiếu `--allow-remote`.
 
@@ -505,11 +529,14 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/study/queue?deckId=&pathId=&limit=` | Thẻ cần học hôm nay (ôn + mới) |
-| POST | `/study/sessions` | Bắt đầu phiên học `{deckId? \| pathId?, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
+| POST | `/study/sessions` | Bắt đầu phiên học `{deckId? \| pathId?, pool?, mode}` hoặc `{replayOf, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
 | GET | `/study/sessions?limit=` | Lịch sử luyện tập: các phiên đã hoàn thành (limit 1–50, mặc định 20) |
 | POST | `/study/sessions/:id/complete` | Hoàn thành phiên, nhận coin |
 | POST | `/study/answers` | Gửi câu trả lời `{cardId, mode, sessionId?, rating? , answer?, durationMs}` → kết quả đúng/sai + lịch ôn mới |
+| POST | `/study/hints` | Mở thêm một chữ của đáp án `{sessionId, cardId}` |
 | GET | `/study/summary` | Số thẻ đến hạn theo từng deck |
+| GET | `/study/levels?deckId=` | Số từ ở 6 cấp ghi nhớ |
+| GET | `/study/levels/words?level=&deckId=&q=` | Từ đã học theo cấp, sắp đến hạn trước |
 
 ### Stats
 | Method | Path | Mô tả |
@@ -517,6 +544,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/stats/overview` | Tổng thẻ đã thuộc, streak, độ chính xác |
 | GET | `/stats/heatmap?from=&to=` | Số lượt ôn theo ngày |
 | GET | `/stats/forecast` | Dự báo số thẻ đến hạn 30 ngày tới |
+| GET | `/stats/practice?days=` | Kết quả các phiên đã hoàn thành, tổng và theo chế độ |
 
 **Chi tiết đã hiện thực** (`src/stats/`): mọi "ngày" là ngày theo `timezone` trong hồ sơ user; Postgres đổi giờ UTC sang giờ địa phương khi gộp (`AT TIME ZONE`).
 - `overview`: `totalCards` (thẻ trong deck của mình, cộng deck đọc được mà mình đã học ít nhất 1 thẻ; cùng phạm vi với `/study/summary`), `studiedCards`, `learningCards`, `matureCards` (đang ôn, khoảng ôn ≥ 21 ngày — "đã thuộc"), `dueCards`, `totalReviews`, `reviewsToday`, `accuracy30d` (tỉ lệ đúng 30 ngày, `null` nếu chưa ôn), `currentStreak` (chuỗi ngày học liên tiếp tính đến hôm nay, vẫn giữ nếu hôm qua có học), `longestStreak`, `studiedToday`.
@@ -576,6 +604,8 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | POST | `/subscriptions/checkout` | Tạo phiên thanh toán (VNPay/MoMo/Stripe) |
 | POST | `/subscriptions/webhooks/:provider` | Nhận webhook thanh toán (xác minh chữ ký) |
 | POST | `/subscriptions/iap/verify` | Xác minh receipt Apple / Google Play |
+
+**Tìm kiếm** (`textSearch` trong `src/common/search.ts`): không phân biệt hoa thường, kể cả chữ có dấu. `ILIKE` chỉ làm được việc này khi locale của database hỗ trợ (locale `C` thì không), nên hàm thử thêm dạng thường, HOA và Viết Hoa của từng từ.
 
 **Quy ước chung:** phân trang `?page=&pageSize=` (hoặc cursor cho danh sách dài), lỗi dạng `{ statusCode, code, message }`, validate bằng `class-validator`, tài liệu bằng Swagger tại `/docs`.
 
