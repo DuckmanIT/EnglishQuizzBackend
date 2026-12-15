@@ -4,6 +4,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { AiModule } from './ai/ai.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CardsModule } from './cards/cards.module.js';
+import { ClassesModule } from './classes/classes.module.js';
 import { CommunityModule } from './community/community.module.js';
 import { DecksModule } from './decks/decks.module.js';
 import { FoldersModule } from './folders/folders.module.js';
@@ -46,6 +47,7 @@ import { UsersModule } from './users/users.module.js';
     PathsModule,
     StatsModule,
     AiModule,
+    ClassesModule,
   ],
   controllers: [HealthController],
 })
