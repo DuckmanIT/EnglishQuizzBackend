@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+/** An optional variable left empty ("AI_MODEL=") means its default, not '' or 0. */
+const emptyAsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) =>
+      typeof value === 'string' && value.trim() === '' ? undefined : value,
+    schema,
+  );
+
 const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
@@ -43,6 +51,25 @@ const envSchema = z.object({
     )
     // A value such as "," must stop the boot rather than silently open sign-in to everyone.
     .pipe(z.array(z.email()).min(1).nullable()),
+
+  // "fake" returns sample words without calling anyone; it is ignored in production.
+  AI_PROVIDER: emptyAsUnset(z.enum(['anthropic', 'fake']).default('anthropic')),
+  // Optional so the app boots without it; the AI routes answer 503 until it is set.
+  AI_API_KEY: z
+    .string()
+    .default('')
+    .transform((value) => value.trim()),
+  AI_MODEL: emptyAsUnset(z.string().trim().default('claude-haiku-5-5')),
+  // Successful calls per user per day; 0 turns the feature off.
+  AI_DAILY_LIMIT: emptyAsUnset(
+    z.coerce.number().int().nonnegative().default(20),
+  ),
+  AI_TIMEOUT_SECONDS: emptyAsUnset(
+    z.coerce.number().int().min(5).max(280).default(90),
+  ),
+  AI_MAX_OUTPUT_TOKENS: emptyAsUnset(
+    z.coerce.number().int().min(1000).max(20_000).default(16_000),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;

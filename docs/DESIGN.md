@@ -5,7 +5,7 @@
 > Chỉ làm giống về bố cục, luồng và tính năng. Không dùng logo, hình ảnh, mã nguồn hay bộ từ của luyentu.com, và không gọi API của họ.
 
 - **Stack:** NestJS + TypeScript, PostgreSQL + Prisma
-- **AI provider:** chưa chốt — dùng lớp abstraction `AiProvider`, chọn provider sau
+- **AI provider:** Claude Haiku 5.5 (`claude-haiku-5-5`) qua lớp `AiProvider`, đổi model bằng biến môi trường
 - **Frontend:** repo riêng [DuckmanIT/EnglishQuizz](https://github.com/DuckmanIT/EnglishQuizz) — Next.js (App Router) + TypeScript, chạy ở `http://localhost:3000` khi dev, gọi backend qua `NEXT_PUBLIC_API_BASE_URL`
 - **Trạng thái:** đã chạy production với auth, bộ từ và thẻ, SRS, 5 chế độ học và thống kê. Coin và chế độ Hỗn hợp có từ đợt 1b. Phần còn lại theo bảng đợt ở mục 1.
 
@@ -452,7 +452,18 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - `heatmap?from=&to=` (YYYY-MM-DD, mặc định 365 ngày đến hôm nay, tối đa 400 ngày, sai → 400 `STATS_INVALID_RANGE`): chỉ trả các ngày có lượt ôn.
 - `forecast?days=` (1–365, mặc định 30): mỗi ngày một phần tử từ hôm nay; thẻ quá hạn cộng vào hôm nay; bỏ qua thẻ thuộc deck riêng tư của người khác.
 
-### AI (Premium)
+### AI tạo từ
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/ai/words/quota` | Lượt còn lại hôm nay: `{configured, limit, used, remaining, resetsAt}` |
+| POST | `/ai/words` | `{text, count?, selectedWords?}` → từ nháp để xem trước, không lưu gì |
+
+- `text` (≤ 2000 ký tự) là chủ đề hoặc đoạn văn. `count` 1–50. `selectedWords` (≤ 50 từ bôi đen) → chỉ tạo đúng các từ đó, nghĩa theo đoạn văn; từ AI không làm được nằm trong `missingWords`.
+- Lưu bằng `POST /decks/:id/cards` có sẵn.
+- **Giới hạn mỗi ngày:** `AI_DAILY_LIMIT` lượt thành công mỗi người (mặc định 20), đếm trong `UsageCounter` với key `ai_words:YYYY-MM-DD` theo `timezone` của user. Lượt được giữ chỗ trước khi gọi AI nên gửi đồng thời không vượt được; gọi lỗi thì trả lại lượt.
+- Lỗi: 503 `AI_NOT_CONFIGURED`, 429 `AI_DAILY_LIMIT`, 504 `AI_TIMEOUT`, 502 `AI_FAILED`, 422 `AI_NO_WORDS`.
+
+### AI khác (thiết kế cũ, chưa làm)
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/media/uploads` | Lấy presigned URL để upload ảnh |
@@ -478,6 +489,15 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 ---
 
 ## 6. Lớp AI
+
+**Đã hiện thực** (`src/ai/`), hiện chỉ có tạo từ:
+- `AiProvider` là lớp trừu tượng có `generateWords`. `AnthropicAiProvider` gọi Claude, `FakeAiProvider` trả từ mẫu cho test và khi dev (`AI_PROVIDER=fake`, bị bỏ qua ở production). Không có key → `UnconfiguredAiProvider`, phần còn lại của app chạy bình thường. Đổi nhà cung cấp: thêm một lớp và chọn nó trong `AiModule`.
+- Văn bản người dùng dán vào chỉ được gửi dưới dạng dữ liệu JSON trong tin nhắn `user`, model không có tool nào. System prompt yêu cầu không làm theo chỉ dẫn nằm trong văn bản.
+- Output theo JSON schema, rồi `cleanWords` kiểm tra lại bằng zod: bỏ từ thiếu hoặc quá dài, từ trùng, từ ngoài danh sách đã chọn.
+- Chi phí mỗi lần gọi bị chặn bởi `AI_MAX_OUTPUT_TOKENS` (tính cả phần model suy nghĩ) và `AI_TIMEOUT_SECONDS` (tính cả lần thử lại). Log chỉ ghi số token và lý do dừng, không ghi nội dung.
+- `AI_MODEL` phải là model Claude hỗ trợ structured outputs và `effort`.
+
+**Thiết kế cũ** cho các tính năng AI khác:
 
 ```ts
 interface AiProvider {
@@ -574,7 +594,7 @@ Tên miền `duckman.io.vn`, mua và quản lý DNS tại **Nhân Hòa**.
 
 Khi có nhiều người dùng: chuyển Postgres sang AWS RDS / DigitalOcean nếu cần; Prisma dùng được với cả hai nên gần như không phải sửa code.
 
-- **Config:** `.env` validate khi khởi động (`DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_*`, `GOOGLE_CLIENT_ID`, `AUTH_ALLOWED_EMAILS`, `APPLE_*`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_*`, `CORS_ORIGINS`, `AI_PROVIDER`, `AI_API_KEY`…).
+- **Config:** `.env` validate khi khởi động (`DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_*`, `GOOGLE_CLIENT_ID`, `AUTH_ALLOWED_EMAILS`, `APPLE_*`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_*`, `CORS_ORIGINS`, `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_DAILY_LIMIT`, `AI_TIMEOUT_SECONDS`, `AI_MAX_OUTPUT_TOKENS`…).
 - **Reverse proxy:** nền tảng hosting đứng trước app, nên bật `trust proxy` để rate limit lấy đúng IP người dùng.
 - **Dev:** `docker-compose` gồm Postgres + Redis + MinIO.
 - **Seed:** `npm run db:seed` nạp các lộ trình dựng sẵn từ file JSON (xem mục 5, Catalog / Lộ trình).

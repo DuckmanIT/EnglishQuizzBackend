@@ -51,6 +51,19 @@ npm run db:seed -- --allow-remote
 Remove-Item Env:DIRECT_URL
 ```
 
+### AI tạo từ
+
+Mặc định dùng Claude Haiku 5.5. Cần một API key của Claude Console trong `AI_API_KEY`, đặt ở `.env` hoặc biến môi trường trên nền tảng hosting, không commit. Chưa có key thì các route AI trả 503 `AI_NOT_CONFIGURED`, phần còn lại vẫn chạy.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `AI_PROVIDER` | `anthropic` | `fake` trả từ mẫu để thử ở máy, không tốn tiền; bị bỏ qua ở production |
+| `AI_API_KEY` | trống | API key |
+| `AI_MODEL` | `claude-haiku-5-5` | Đổi model |
+| `AI_DAILY_LIMIT` | `20` | Số lượt thành công mỗi người mỗi ngày |
+| `AI_TIMEOUT_SECONDS` | `90` | Thời gian chờ tối đa, 5 tới 280 |
+| `AI_MAX_OUTPUT_TOKENS` | `16000` | Trần token trả về mỗi lượt, 1000 tới 20000 |
+
 ## Scripts
 
 | Lệnh | Mô tả |
