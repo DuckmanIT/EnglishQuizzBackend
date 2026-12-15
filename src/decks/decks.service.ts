@@ -5,15 +5,18 @@ import {
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import { paginationArgs } from '../common/pagination.js';
+import { containsText } from '../common/search.js';
 import type { Deck, Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type {
-  CreateDeckDto,
-  DeckDetailDto,
-  DeckDto,
-  DeckListDto,
-  ListDecksQueryDto,
-  UpdateDeckDto,
+import { publicUserSelect, toPublicUser } from '../users/public-user.js';
+import {
+  NO_FOLDER,
+  type CreateDeckDto,
+  type DeckDetailDto,
+  type DeckDto,
+  type DeckListDto,
+  type ListDecksQueryDto,
+  type UpdateDeckDto,
 } from './dto/deck.dto.js';
 
 export const MAX_CARDS_PER_DECK = 5000;
@@ -40,10 +43,13 @@ export class DecksService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(user: AuthUser, query: ListDecksQueryDto): Promise<DeckListDto> {
+    const folderId = query.folderId === NO_FOLDER ? null : query.folderId;
+    await this.checkFolder(user.id, folderId);
     const where: Prisma.DeckWhereInput = {
       ownerId: user.id,
+      folderId,
       frontLang: query.frontLang,
-      title: query.q ? { contains: query.q, mode: 'insensitive' } : undefined,
+      title: query.q ? containsText(query.q) : undefined,
     };
     const [decks, total] = await this.prisma.$transaction([
       this.prisma.deck.findMany({
@@ -62,17 +68,37 @@ export class DecksService {
   }
 
   async create(user: AuthUser, dto: CreateDeckDto): Promise<DeckDto> {
+    await this.checkFolder(user.id, dto.folderId);
     const deck = await this.prisma.deck.create({
-      data: { ...dto, ownerId: user.id, source: 'USER' },
+      data: {
+        ...dto,
+        ownerId: user.id,
+        source: 'USER',
+        publishedAt: dto.visibility === 'PUBLIC' ? new Date() : undefined,
+      },
     });
     return toDeckDto(deck, user);
   }
 
   async get(user: AuthUser, id: string): Promise<DeckDetailDto> {
     const deck = await this.findReadable(user, id);
+    const [progress, author, voteCount, myVotes] = await Promise.all([
+      this.progress(user, deck),
+      deck.ownerId
+        ? this.prisma.user.findUnique({
+            where: { id: deck.ownerId },
+            select: publicUserSelect,
+          })
+        : null,
+      this.prisma.deckVote.count({ where: { deckId: id } }),
+      this.prisma.deckVote.count({ where: { deckId: id, userId: user.id } }),
+    ]);
     return {
       ...toDeckDto(deck, user),
-      progress: await this.progress(user, deck),
+      progress,
+      author: author && toPublicUser(author),
+      voteCount,
+      hasVoted: myVotes > 0,
     };
   }
 
@@ -81,8 +107,13 @@ export class DecksService {
     id: string,
     dto: UpdateDeckDto,
   ): Promise<DeckDto> {
-    await this.findEditable(user, id);
-    const deck = await this.prisma.deck.update({ where: { id }, data: dto });
+    const { ownerId, visibility } = await this.findEditable(user, id);
+    await this.checkFolder(ownerId, dto.folderId);
+    const published = dto.visibility === 'PUBLIC' && visibility !== 'PUBLIC';
+    const deck = await this.prisma.deck.update({
+      where: { id },
+      data: { ...dto, publishedAt: published ? new Date() : undefined },
+    });
     return toDeckDto(deck, user);
   }
 
@@ -94,43 +125,65 @@ export class DecksService {
   /** Copies a readable deck (system, public, unlisted or own) into a new private deck of the caller. */
   async clone(user: AuthUser, id: string): Promise<DeckDto> {
     const source = await this.findReadable(user, id);
-    const cards = await this.prisma.card.findMany({
-      where: { deckId: id },
+    const copy = await this.prisma.$transaction((tx) =>
+      this.copy(tx, user, source, null),
+    );
+    return toDeckDto(copy, user);
+  }
+
+  /** Copies a deck the caller was already allowed to read. */
+  async copy(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    source: Deck,
+    folderId: string | null,
+  ): Promise<Deck> {
+    const cards = await tx.card.findMany({
+      where: { deckId: source.id },
       orderBy: { position: 'asc' },
     });
-
-    const copy = await this.prisma.$transaction(async (tx) => {
-      const deck = await tx.deck.create({
-        data: {
-          ownerId: user.id,
-          title: source.title,
-          description: source.description,
-          frontLang: source.frontLang,
-          backLang: source.backLang,
-          coverUrl: source.coverUrl,
-          source: 'USER',
-          visibility: 'PRIVATE',
-          cardCount: cards.length,
-        },
-      });
-      await tx.card.createMany({
-        data: cards.map((card, index) => ({
-          deckId: deck.id,
-          term: card.term,
-          definition: card.definition,
-          phonetic: card.phonetic,
-          partOfSpeech: card.partOfSpeech,
-          example: card.example,
-          exampleTrans: card.exampleTrans,
-          note: card.note,
-          imageUrl: card.imageUrl,
-          audioUrl: card.audioUrl,
-          position: index,
-        })),
-      });
-      return deck;
+    const deck = await tx.deck.create({
+      data: {
+        ownerId: user.id,
+        folderId,
+        title: source.title,
+        description: source.description,
+        frontLang: source.frontLang,
+        backLang: source.backLang,
+        coverUrl: source.coverUrl,
+        source: 'USER',
+        visibility: 'PRIVATE',
+        cardCount: cards.length,
+      },
     });
-    return toDeckDto(copy, user);
+    await tx.card.createMany({
+      data: cards.map((card, index) => ({
+        deckId: deck.id,
+        term: card.term,
+        definition: card.definition,
+        phonetic: card.phonetic,
+        partOfSpeech: card.partOfSpeech,
+        example: card.example,
+        exampleTrans: card.exampleTrans,
+        note: card.note,
+        imageUrl: card.imageUrl,
+        audioUrl: card.audioUrl,
+        position: index,
+      })),
+    });
+    return deck;
+  }
+
+  /** A deck can only be put in a folder of its own owner. */
+  private async checkFolder(
+    ownerId: string | null,
+    folderId: string | null | undefined,
+  ): Promise<void> {
+    if (!folderId) return;
+    const found = ownerId
+      ? await this.prisma.folder.count({ where: { id: folderId, ownerId } })
+      : 0;
+    if (!found) throw folderNotFound();
   }
 
   /** 404 unless the caller may read the deck; private decks of others look like they don't exist. */
@@ -187,9 +240,17 @@ export class DecksService {
   }
 }
 
+export function folderNotFound() {
+  return new NotFoundException({
+    code: 'FOLDER_NOT_FOUND',
+    message: 'Folder not found',
+  });
+}
+
 export function toDeckDto(deck: Deck, user: AuthUser): DeckDto {
   return {
     id: deck.id,
+    folderId: deck.ownerId === user.id ? deck.folderId : null,
     title: deck.title,
     description: deck.description,
     frontLang: deck.frontLang,

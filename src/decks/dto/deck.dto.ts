@@ -5,16 +5,16 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../common/pagination.js';
-import { LANG_CODE } from '../../common/validation.js';
+import { IsOptionalNotNull, LANG_CODE, trim } from '../../common/validation.js';
 import { DeckSource, Visibility } from '../../generated/prisma/enums.js';
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
+import { PublicUserDto } from '../../users/public-user.js';
 
 export class CreateDeckDto {
   @ApiProperty({
@@ -51,9 +51,19 @@ export class CreateDeckDto {
     enumName: 'Visibility',
     default: Visibility.PRIVATE,
   })
-  @IsOptional()
+  @IsOptionalNotNull()
   @IsEnum(Visibility)
   visibility?: Visibility;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: "One of the caller's folders; null = no folder",
+  })
+  @IsOptional()
+  @IsUUID()
+  folderId?: string | null;
 
   @ApiPropertyOptional({ format: 'uri' })
   @IsOptional()
@@ -61,7 +71,12 @@ export class CreateDeckDto {
   coverUrl?: string;
 }
 
-export class UpdateDeckDto extends PartialType(CreateDeckDto) {}
+export class UpdateDeckDto extends PartialType(CreateDeckDto, {
+  skipNullProperties: false,
+}) {}
+
+/** folderId value for "decks without a folder". */
+export const NO_FOLDER = 'none';
 
 export class ListDecksQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ description: 'Search in the title' })
@@ -75,11 +90,28 @@ export class ListDecksQueryDto extends PaginationQueryDto {
   @IsOptional()
   @Matches(LANG_CODE, { message: 'frontLang must be an ISO 639 code' })
   frontLang?: string;
+
+  @ApiPropertyOptional({
+    description: `A folder id, or "${NO_FOLDER}" for decks without a folder`,
+  })
+  @ValidateIf(
+    (_, value) => value !== undefined && value !== NO_FOLDER, // replaces @IsOptional
+  )
+  @IsUUID()
+  folderId?: string;
 }
 
 export class DeckDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Always null unless the caller owns the deck',
+  })
+  folderId: string | null;
 
   @ApiProperty()
   title: string;
@@ -134,6 +166,19 @@ export class DeckProgressDto {
 export class DeckDetailDto extends DeckDto {
   @ApiProperty({ type: DeckProgressDto, description: "The caller's progress" })
   progress: DeckProgressDto;
+
+  @ApiProperty({
+    type: PublicUserDto,
+    nullable: true,
+    description: 'null for system decks',
+  })
+  author: PublicUserDto | null;
+
+  @ApiProperty()
+  voteCount: number;
+
+  @ApiProperty({ description: 'Whether the caller voted for it' })
+  hasVoted: boolean;
 }
 
 export class DeckListDto {

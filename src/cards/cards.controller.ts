@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -19,6 +20,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiProduces,
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
@@ -65,6 +67,28 @@ export class CardsController {
     @Query() query: PaginationQueryDto,
   ): Promise<CardListDto> {
     return this.cards.list(user, deckId, query);
+  }
+
+  @Get('decks/:deckId/export')
+  @ApiProduces('text/csv')
+  @ApiOkResponse({
+    schema: { type: 'string' },
+    description:
+      'All cards with a header row. Import it again with hasHeader: true',
+  })
+  @ApiNotFoundResponse({ description: 'DECK_NOT_FOUND' })
+  async export(
+    @CurrentUser() user: AuthUser,
+    @Param('deckId', ParseUUIDPipe) deckId: string,
+  ): Promise<StreamableFile> {
+    // Not @Header(): those are set before the handler runs, so errors would be sent as CSV too.
+    return new StreamableFile(
+      Buffer.from(await this.cards.export(user, deckId)),
+      {
+        type: 'text/csv; charset=utf-8',
+        disposition: 'attachment; filename="deck.csv"',
+      },
+    );
   }
 
   @Post('decks/:deckId/cards')

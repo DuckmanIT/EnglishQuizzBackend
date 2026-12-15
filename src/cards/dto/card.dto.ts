@@ -19,10 +19,8 @@ import {
   type ImportDelimiter,
 } from '../card-import.js';
 import { PaginationQueryDto } from '../../common/pagination.js';
+import { trim } from '../../common/validation.js';
 import { CardState } from '../../generated/prisma/enums.js';
-
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
 
 export class CardInputDto {
   @ApiProperty({ maxLength: MAX.term, example: 'apple' })
