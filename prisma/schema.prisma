@@ -154,6 +154,9 @@ model User {
   avatarId      String?
   backgroundId  String?
   shopPurchases ShopPurchase[]
+
+  ownedClasses     Classroom[]
+  classMemberships ClassMember[]
 }
 
 // Practice preferences. No row = all defaults; keep the defaults in step with SettingsService.
@@ -253,6 +256,8 @@ model Deck {
   pathItems PathItem[]
 
   studySessions StudySession[]
+
+  classAssignments ClassAssignment[]
 
   @@index([ownerId])
   @@index([folderId])
@@ -420,6 +425,8 @@ model LearningPath {
 
   studySessions StudySession[]
 
+  classAssignments ClassAssignment[]
+
   @@index([language, level])
 }
 
@@ -514,4 +521,53 @@ model UsageCounter {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, key])
+}
+
+// A class: one owner, members who join with the code, and the decks or paths assigned to them.
+model Classroom {
+  id          String   @id @default(uuid()) @db.Uuid
+  ownerId     String   @db.Uuid
+  name        String
+  description String?
+  joinCode    String   @unique // only the owner sees it
+  createdAt   DateTime @default(now())
+
+  owner       User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     ClassMember[]
+  assignments ClassAssignment[]
+
+  @@index([ownerId])
+}
+
+// The owner has a row too, so membership is always one lookup.
+model ClassMember {
+  classId  String   @db.Uuid
+  userId   String   @db.Uuid
+  joinedAt DateTime @default(now())
+
+  classroom Classroom @relation(fields: [classId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([classId, userId])
+  @@index([userId])
+}
+
+// Exactly one of deckId and pathId is set (CHECK constraint in the migration).
+model ClassAssignment {
+  id        String    @id @default(uuid()) @db.Uuid
+  classId   String    @db.Uuid
+  deckId    String?   @db.Uuid
+  pathId    String?   @db.Uuid
+  note      String?
+  dueAt     DateTime?
+  createdAt DateTime  @default(now())
+
+  classroom Classroom     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  deck      Deck?         @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  path      LearningPath? @relation(fields: [pathId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, deckId])
+  @@unique([classId, pathId])
+  @@index([deckId])
+  @@index([pathId])
 }

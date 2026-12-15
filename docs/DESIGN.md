@@ -324,6 +324,37 @@ model UserPathEnrollment {     // có dòng này = user đã ghim lộ trình
   @@id([userId, pathId])
 }
 
+model Classroom {              // lớp học
+  id          String   @id @default(uuid())
+  ownerId     String
+  name        String
+  description String?
+  joinCode    String   @unique              // 8 ký tự, chỉ chủ lớp thấy
+  createdAt   DateTime @default(now())
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     ClassMember[]
+  assignments ClassAssignment[]
+}
+
+model ClassMember {            // chủ lớp cũng có một dòng
+  classId  String
+  userId   String
+  joinedAt DateTime @default(now())
+  @@id([classId, userId])
+}
+
+model ClassAssignment {        // đúng một trong hai: deckId hoặc pathId (có CHECK trong DB)
+  id        String    @id @default(uuid())
+  classId   String
+  deckId    String?
+  pathId    String?
+  note      String?
+  dueAt     DateTime?
+  createdAt DateTime  @default(now())
+  @@unique([classId, deckId])
+  @@unique([classId, pathId])
+}
+
 model Subscription {
   id               String    @id @default(uuid())
   userId           String    @unique
@@ -558,6 +589,28 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - **Tấm chắn chuỗi ngày** có hiệu lực 14 ngày kể từ ngày mua, bù ngày đầu tiên không học trong khoảng đó. Ngày được bù giữ chuỗi nhưng không cộng vào độ dài. Chỉ lưu lượt mua; ngày được bù luôn tính lại từ các ngày đã học theo múi giờ hiện tại của user, nên `/stats/overview`, `/shop` và bảng xếp hạng luôn khớp nhau.
 - **Xếp hạng:** `sessions` đếm phiên đã hoàn thành từ 5 câu, tuần bắt đầu 0 giờ thứ Hai theo múi giờ người gọi. `streak` dùng ngày học theo múi giờ của từng người, để khớp với thống kê của chính họ. Bằng giá trị thì bằng hạng. Tối đa 50 dòng, người gọi luôn có mặt.
 - Lỗi: 404 `SHOP_ITEM_NOT_FOUND`, 409 `SHOP_ALREADY_OWNED`, 409 `SHOP_NOT_ENOUGH_COINS`, 400 `SHOP_WRONG_SLOT`, 403 `SHOP_NOT_OWNED`.
+
+### Lớp học
+| Method | Path | Ai | Mô tả |
+|---|---|---|---|
+| GET / POST | `/classes` | | Lớp tôi làm chủ hoặc tham gia / tạo lớp |
+| POST | `/classes/join` | | Vào lớp bằng mã `{code}` |
+| GET | `/classes/:id` | Thành viên | Chi tiết, thành viên, bài được giao kèm tiến độ của mình |
+| PATCH / DELETE | `/classes/:id` | Chủ | Sửa / xoá lớp (deck và tiến độ học vẫn còn) |
+| POST | `/classes/:id/code` | Chủ | Đổi mã, mã cũ hết dùng |
+| POST | `/classes/:id/leave` | Thành viên | Rời lớp |
+| DELETE | `/classes/:id/members/:userId` | Chủ | Xoá thành viên |
+| POST | `/classes/:id/assignments` | Chủ | Giao `deckId` hoặc `pathId`, kèm `note`, `dueAt` |
+| PATCH / DELETE | `/classes/:id/assignments/:assignmentId` | Chủ | Sửa ghi chú, hạn / bỏ bài |
+| GET | `/classes/:id/progress` | Chủ | Tiến độ từng thành viên ở từng bài |
+
+**Chi tiết đã hiện thực** (`src/classes/`):
+- **Quyền:** người ngoài lớp, kể cả người đã rời hay bị xoá và admin của app, nhận 404 `CLASS_NOT_FOUND` ở mọi đường dẫn. Thành viên làm việc của chủ lớp nhận 403 `CLASS_FORBIDDEN`. Thành viên không thấy email, tiến độ của nhau hay mã lớp.
+- **Xoá thành viên không tự đổi mã:** người đó còn mã cũ thì vào lại được, muốn chặn hẳn thì đổi mã.
+- **Bài giao không cấp quyền đọc deck.** Deck phải là `UNLISTED`, `PUBLIC` hoặc deck hệ thống, và vẫn theo quyền hiện tại của deck: chuyển về riêng tư thì `isAvailable = false` với cả lớp, chỉ chủ deck còn thấy tên. Xoá deck thì bài mất theo.
+- **Tiến độ** tính từ `CardProgress`, không lưu riêng, gồm cả từ đã học trước khi giao. `progressPercent` ở đây là số thẻ **đã học** / tổng số thẻ (khác với `/paths`, tính theo thẻ đã thuộc). `completedAt` là lần học đầu tiên của thẻ cuối cùng, lấy từ `ReviewLog`, nên ôn lại sau hạn không làm bài thành trễ. Thêm thẻ vào deck thì bài trở lại chưa xong.
+- **Giới hạn:** 50 người mỗi lớp (gồm chủ), 20 lớp mỗi chủ, 100 bài mỗi lớp; kiểm tra sau khi khoá dòng nên gửi đồng thời không vượt được.
+- Lỗi: 404 `CLASS_CODE_INVALID`, `CLASS_MEMBER_NOT_FOUND`, `CLASS_ASSIGNMENT_NOT_FOUND`; 409 `CLASS_FULL`, `CLASS_OWNER_CANNOT_LEAVE`, `CLASS_ALREADY_ASSIGNED`; 422 `CLASS_LIMIT`, `CLASS_ASSIGNMENT_LIMIT`; 400 `CLASS_ASSIGNMENT_TARGET`, `CLASS_DECK_PRIVATE`.
 
 ### AI tạo từ
 | Method | Path | Mô tả |
