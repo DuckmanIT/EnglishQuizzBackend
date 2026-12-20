@@ -5,6 +5,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -80,7 +81,7 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
     } = {},
   ) =>
     t.prisma.cardProgress.create({
-      data: {
+      data: withSrs({
         userId,
         cardId,
         state,
@@ -90,7 +91,7 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
         difficulty: 5,
         reps: 2,
         lastReview: new Date(Date.now() - DAY),
-      },
+      }),
     });
 
   const start = async (body: object, user = alice) =>
@@ -133,14 +134,7 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
       expect(ids[0]).toBe(cards[2].id);
       expect(ids.slice(1, 3).sort()).toEqual([cards[1].id, cards[3].id].sort());
       expect(ids.slice(3)).toEqual([cards[0].id, cards[4].id]);
-      // No "next review" buttons for words that keep their schedule.
-      expect(all.questions.map((q) => !!q.previews)).toEqual([
-        true,
-        false,
-        false,
-        true,
-        true,
-      ]);
+      expect(all.questions.every((q) => q.previews === undefined)).toBe(true);
       const two = await start({
         deckId,
         mode: 'FLIP',
@@ -150,16 +144,16 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
       expect(two.questions).toHaveLength(2);
     });
 
-    it('keeps the schedule of words not due, but logs the answer', async () => {
+    it('never moves the SRS level outside an SRS review; new words enter at level 0', async () => {
       const { id: deckId, cards } = await deckWith(['later', 'due', 'new']);
       const later = await study(cards[0].id);
-      await study(cards[1].id, { dueIn: -DAY });
+      const due = await study(cards[1].id, { dueIn: -DAY });
       const session = await start({ deckId, mode: 'FLIP', pool: 'ALL' });
-      const reply = async (i: number) =>
+      const reply = async (i: number, rating = 'AGAIN') =>
         (
           await answer(session.id, cards[i].id, {
             mode: 'FLIP',
-            rating: 'AGAIN',
+            rating,
           }).expect(200)
         ).body;
 
@@ -167,9 +161,11 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
         correct: false,
         rating: 'AGAIN',
         rescheduled: false,
+        srsLevel: 3,
+        previousSrsLevel: 3,
+        nextReviewAt: later.nextReviewAt?.toISOString(),
         state: 'REVIEW',
-        due: later.due.toISOString(),
-        scheduledDays: 5,
+        scheduledDays: 7,
       });
       const key = { userId: alice.userId, cardId: cards[0].id };
       expect(
@@ -179,17 +175,28 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
       ).toEqual(later);
       expect(await t.prisma.reviewLog.count({ where: key })).toBe(1);
 
-      expect(await reply(1)).toMatchObject({
-        rescheduled: true,
-        state: 'RELEARNING',
+      expect(await reply(1, 'GOOD')).toMatchObject({
+        rescheduled: false,
+        srsLevel: 3,
+        isDue: true,
       });
-      expect(await reply(2)).toMatchObject({
-        rescheduled: true,
+      expect(
+        await t.prisma.cardProgress.findUnique({
+          where: {
+            userId_cardId: { userId: alice.userId, cardId: cards[1].id },
+          },
+        }),
+      ).toEqual(due);
+      expect(await reply(2, 'GOOD')).toMatchObject({
+        rescheduled: false,
+        srsLevel: 0,
+        previousSrsLevel: null,
+        isDue: true,
         state: 'LEARNING',
       });
     });
 
-    it('still reschedules words not due outside free practice', async () => {
+    it('never moves the SRS level of answers sent without a session', async () => {
       const { cards } = await deckWith(['a']);
       await study(cards[0].id);
       const res = await post('/study/answers', {
@@ -198,8 +205,9 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
         rating: 'AGAIN',
       }).expect(200);
       expect(res.body).toMatchObject({
-        rescheduled: true,
-        state: 'RELEARNING',
+        rescheduled: false,
+        srsLevel: 3,
+        coins: 0,
       });
     });
 
@@ -217,8 +225,9 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
             completedAt,
           },
         });
-      await earlier(new Date(Date.now() - 2 * DAY), 100); // another day
-      await earlier(new Date(), 93);
+      // A session of 5 right answers earns 59 coins; 61 are left today.
+      await earlier(new Date(Date.now() - 2 * DAY), 2000); // another day
+      await earlier(new Date(), 1939);
 
       const body = { deckId, mode: 'FLIP', pool: 'ALL' };
       const sessions = [await finish(body), await finish(body)];
@@ -233,7 +242,7 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
       expect(coins).toEqual(
         expect.arrayContaining([
           [2, true],
-          [5, false],
+          [59, false],
         ]),
       );
 
@@ -244,13 +253,15 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
         expect(res.body).toMatchObject({
           coinsEarned: 0,
           coinsCapped: true,
-          coinBalance: 7,
+          coinsExpected: 59,
+          dailyCapReached: true,
+          coinBalance: 61,
         });
       }
       const ledger = await t.prisma.coinTransaction.findMany({
         orderBy: { amount: 'asc' },
       });
-      expect(ledger.map((c) => c.amount)).toEqual([2, 5]);
+      expect(ledger.map((c) => c.amount)).toEqual([2, 59]);
     });
   });
 
@@ -311,52 +322,77 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
     const hint = (sessionId: string, cardId: string, user = alice) =>
       post('/study/hints', { sessionId, cardId }, user);
 
-    it('reveals letters up to the limit and caps the rating', async () => {
+    it('reveals letters at random, 1 then 2 then half, and lowers the coins', async () => {
       const { id: deckId, cards } = await deckWith(['carbon copy', 'go', 'a']);
       const session = await start({ deckId, mode: 'TYPE_ANSWER' });
       expect(
         session.questions.map(({ pattern, maxHints }) => [pattern, maxHints]),
       ).toEqual([
         ['______ ____', 3],
-        ['__', 1],
-        ['_', 0],
+        ['__', 3],
+        ['_', 3],
       ]);
+      const shown = (hint: string) => [...hint].filter((c) => /\p{L}/u.test(c));
 
       const first = await hint(session.id, cards[0].id).expect(200);
-      expect(first.body).toEqual({
-        hint: 'c_____ ____',
-        used: 1,
-        remaining: 2,
-      });
+      expect(first.body).toMatchObject({ used: 1, remaining: 2 });
+      expect(first.body.hint).toMatch(/^[a-z_]{6} [a-z_]{4}$/);
+      expect(shown(first.body.hint)).toHaveLength(1);
       const burst = await Promise.all(
         Array.from({ length: 4 }, () => hint(session.id, cards[0].id)),
       );
-      expect(burst.filter((r) => r.status === 200)).toHaveLength(2);
+      const ok = burst.filter((r) => r.status === 200);
+      expect(ok).toHaveLength(2);
       expect(burst.filter((r) => r.status === 409)).toHaveLength(2);
       expect(burst.find((r) => r.status === 409)?.body.code).toBe(
         'STUDY_HINT_LIMIT',
       );
-      const none = await hint(session.id, cards[2].id).expect(409);
-      expect(none.body.code).toBe('STUDY_HINT_LIMIT');
+      const last = ok.find((r) => r.body.used === 3)!.body.hint as string;
+      expect(shown(last)).toHaveLength(5); // ceil(10 / 2)
+      // Letters once shown stay shown.
+      for (const [i, c] of [...first.body.hint].entries()) {
+        if (c !== '_') expect(last[i]).toBe(c);
+      }
+      const stored = await t.prisma.studyHint.findFirstOrThrow({
+        where: { sessionId: session.id, cardId: cards[0].id },
+      });
+      expect(stored).toMatchObject({ count: 3 });
+      expect(stored.positions).toHaveLength(5);
 
-      const reply = async (i: number, text: string) =>
+      // A one-letter word still has its 3 hints; the letter shows from the first.
+      const short = await hint(session.id, cards[2].id).expect(200);
+      expect(short.body).toEqual({ hint: 'a', used: 1, remaining: 2 });
+
+      const reply = async (i: number, text: string, extra = {}) =>
         (
           await answer(session.id, cards[i].id, {
             mode: 'TYPE_ANSWER',
             answer: text,
+            ...extra,
           }).expect(200)
         ).body;
-      expect(await reply(0, 'carbon copy')).toMatchObject({
+      // 3 hints: 3 coins. The client may report more hints than it asked for, never fewer.
+      expect(await reply(0, 'carbon copy', { hintsUsed: 0 })).toMatchObject({
         correct: true,
-        rating: 'HARD',
+        coins: 3,
+        streak: 1,
       });
-      expect(await reply(1, 'go')).toMatchObject({ rating: 'GOOD' });
-      await reply(2, 'nope');
+      expect(await reply(1, 'go', { hintsUsed: 2 })).toMatchObject({
+        correct: true,
+        coins: 6,
+        streak: 2,
+        sessionCoins: 9,
+      });
+      expect(await reply(2, 'nope')).toMatchObject({
+        correct: false,
+        coins: 0,
+        streak: 0,
+      });
       expect(
-        (await t.prisma.reviewLog.findMany({ orderBy: { reviewedAt: 'asc' } }))
-          .map((log) => log.rating)
-          .sort(),
-      ).toEqual(['AGAIN', 'GOOD', 'HARD']);
+        (
+          await t.prisma.reviewLog.findMany({ orderBy: { reviewedAt: 'asc' } })
+        ).map((log) => log.hintsUsed),
+      ).toEqual([3, 2, 1]);
 
       await post(`/study/sessions/${session.id}/complete`).expect(200);
       const done = await hint(session.id, cards[1].id).expect(409);
@@ -420,12 +456,13 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
       const all = await get('/study/levels').expect(200);
       expect(all.body).toEqual({
         levels: [
+          // Page level n is SRS level n - 1.
           { level: 1, minDays: 0, maxDays: 0, count: 2, dueCount: 2 },
-          { level: 2, minDays: 1, maxDays: 3, count: 1, dueCount: 0 },
-          { level: 3, minDays: 4, maxDays: 9, count: 1, dueCount: 1 },
-          { level: 4, minDays: 10, maxDays: 20, count: 2, dueCount: 0 },
-          { level: 5, minDays: 21, maxDays: 59, count: 1, dueCount: 0 },
-          { level: 6, minDays: 60, maxDays: null, count: 1, dueCount: 0 },
+          { level: 2, minDays: 1, maxDays: 1, count: 0, dueCount: 0 },
+          { level: 3, minDays: 3, maxDays: 3, count: 1, dueCount: 0 },
+          { level: 4, minDays: 7, maxDays: 7, count: 1, dueCount: 1 },
+          { level: 5, minDays: 14, maxDays: 14, count: 1, dueCount: 0 },
+          { level: 6, minDays: 15, maxDays: null, count: 3, dueCount: 0 },
         ],
         studiedCount: 8,
         newCount: 2,
@@ -434,7 +471,7 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
       const overview = await get('/stats/overview').expect(200);
       expect(overview.body).toMatchObject({
         studiedCards: 8,
-        matureCards: 2,
+        matureCards: 3,
         dueCards: 3,
         totalCards: 10,
       });
@@ -456,30 +493,34 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
           w.level,
         ]);
       };
-      expect(await words('')).toEqual([
-        ['d', 3],
+      const all = await words('');
+      expect(all.slice(0, 5)).toEqual([
+        ['d', 4],
         ['a', 1],
         ['b', 1],
-        ['c', 2],
-        ['e', 4],
-        ['f', 5],
+        ['c', 3],
+        ['x', 5],
+      ]);
+      // Learned for good (no next review) last, in any order.
+      expect(all.slice(5).sort()).toEqual([
+        ['e', 6],
+        ['f', 6],
         ['g', 6],
-        ['x', 4],
       ]);
       for (const [level, terms] of [
         [1, 'ab'],
-        [2, 'c'],
-        [3, 'd'],
-        [4, 'ex'],
-        [5, 'f'],
-        [6, 'g'],
+        [2, ''],
+        [3, 'c'],
+        [4, 'd'],
+        [5, 'x'],
+        [6, 'efg'],
       ] as const) {
-        expect(await words(`?level=${level}`)).toEqual(
+        expect((await words(`?level=${level}`)).sort()).toEqual(
           [...terms].map((term) => [term, level]),
         );
       }
-      expect(await words(`?level=4&deckId=${mine.id}`)).toEqual([['e', 4]]);
-      expect(await words('?q=NGH%C4%A8A%20F')).toEqual([['f', 5]]);
+      expect(await words(`?level=4&deckId=${mine.id}`)).toEqual([['d', 4]]);
+      expect(await words('?q=NGH%C4%A8A%20F')).toEqual([['f', 6]]);
 
       const page = await get('/study/levels/words?pageSize=3&page=3').expect(
         200,
@@ -489,8 +530,8 @@ describe('Free practice, hints, levels and practice stats (e2e)', () => {
         page: 3,
         pageSize: 3,
         items: [
-          { term: 'g', deckTitle: 'Deck', isOwner: true, isMastered: true },
-          { term: 'x', isOwner: false, isMastered: false },
+          { deckTitle: 'Deck', isOwner: true, isMastered: true },
+          { deckTitle: 'Deck', isOwner: true, isMastered: true },
         ],
       });
       await get('/study/levels/words?level=7').expect(400);

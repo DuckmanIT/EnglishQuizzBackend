@@ -6,6 +6,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -61,12 +62,14 @@ describe('Words across decks and card notes (e2e)', () => {
 
   const study = async (
     term: string,
-    data: Partial<Prisma.CardProgressUncheckedCreateInput> = {},
+    data: Partial<Prisma.CardProgressUncheckedCreateInput> & {
+      due?: Date;
+    } = {},
     userId = alice.userId,
   ) => {
     const card = await t.prisma.card.findFirstOrThrow({ where: { term } });
     await t.prisma.cardProgress.create({
-      data: {
+      data: withSrs({
         userId,
         cardId: card.id,
         state: 'REVIEW',
@@ -74,7 +77,7 @@ describe('Words across decks and card notes (e2e)', () => {
         due: new Date(Date.now() + DAY),
         reps: 1,
         ...data,
-      },
+      }),
     });
   };
 
@@ -120,6 +123,7 @@ describe('Words across decks and card notes (e2e)', () => {
         deckTitle: 'Mine',
         isOwner: true,
         isMastered: true,
+        isLearned: false,
         term: 'one',
         definition: 'nghĩa one',
         phonetic: null,
@@ -135,10 +139,12 @@ describe('Words across decks and card notes (e2e)', () => {
         updatedAt: expect.any(String),
         progress: {
           state: 'REVIEW',
-          due: expect.any(String),
+          due: '9999-12-31T00:00:00.000Z', // level 5: never due again
           lastReview: null,
           reps: 1,
           lapses: 1,
+          srsLevel: 5,
+          nextReviewAt: null,
         },
       });
     });
@@ -218,7 +224,7 @@ describe('Words across decks and card notes (e2e)', () => {
       const past = new Date(Date.now() - DAY);
       await study('mastered', { scheduledDays: 21 });
       await study('mastered due', { scheduledDays: 40, due: past });
-      await study('almost', { scheduledDays: 20 });
+      await study('almost', { scheduledDays: 14 }); // level 4
       await study('learning due', { state: 'LEARNING', due: past });
       await study('state new', { state: 'NEW', due: past, reps: 0 });
       // Bob's progress on the same card changes nothing for Alice.
@@ -233,8 +239,9 @@ describe('Words across decks and card notes (e2e)', () => {
         'never',
         'state new',
       ]);
-      expect(await sorted('due')).toEqual(['learning due', 'mastered due']);
-      expect(await sorted('new')).toEqual(['never', 'state new']);
+      // Level 5 without a review cycle is never due; any progress row is in the SRS (level 0 here).
+      expect(await sorted('due')).toEqual(['learning due', 'state new']);
+      expect(await sorted('new')).toEqual(['never']);
 
       await deckOf(alice.userId, ['mastered elsewhere']);
       await study('mastered elsewhere', { scheduledDays: 50 });

@@ -12,6 +12,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -91,7 +92,7 @@ describe('Learning paths (e2e)', () => {
     data: { state?: 'LEARNING' | 'REVIEW'; days?: number; dueIn?: number } = {},
   ) =>
     t.prisma.cardProgress.create({
-      data: {
+      data: withSrs({
         userId: alice.userId,
         cardId: await cardId(term),
         state: data.state ?? 'REVIEW',
@@ -101,7 +102,7 @@ describe('Learning paths (e2e)', () => {
         difficulty: 5,
         reps: 2,
         lastReview: new Date(Date.now() - DAY),
-      },
+      }),
     });
 
   describe('GET /paths', () => {
@@ -181,10 +182,10 @@ describe('Learning paths (e2e)', () => {
   describe('progress', () => {
     it('counts studied, mastered and due cards per deck and for the path', async () => {
       await seedPath(t.prisma, seedFile());
-      await progress('a1', { days: 30 }); // mastered
-      await progress('a2', { days: 21, dueIn: -DAY }); // mastered, due
-      await progress('a3', { state: 'LEARNING', days: 40, dueIn: -DAY });
-      await progress('b1', { days: 20 }); // studied only
+      await progress('a1', { days: 30 }); // SRS level 5: mastered
+      await progress('a2', { days: 14, dueIn: -DAY }); // level 4, due
+      await progress('a3', { state: 'LEARNING', days: 40, dueIn: -DAY }); // level 0: due
+      await progress('b1', { days: 10 }); // level 4, studied only
 
       const body = await detail();
       expect(body).toMatchObject({
@@ -197,9 +198,9 @@ describe('Learning paths (e2e)', () => {
         deckCount: 2,
         cardCount: 5,
         studiedCount: 4,
-        masteredCount: 2,
+        masteredCount: 1,
         dueCount: 2,
-        progressPercent: 40,
+        progressPercent: 20,
         isPinned: false,
       });
       expect(body.decks).toEqual([
@@ -210,9 +211,9 @@ describe('Learning paths (e2e)', () => {
           description: 'Một',
           cardCount: 3,
           studiedCount: 3,
-          masteredCount: 2,
+          masteredCount: 1,
           dueCount: 2,
-          progressPercent: 66, // rounded down
+          progressPercent: 33, // rounded down
         },
         {
           id: expect.any(String),
@@ -356,10 +357,11 @@ describe('Learning paths (e2e)', () => {
       });
       const { id: pathId } = await detail();
       const res = await start({ pathId, mode: 'MATCH' }).expect(200);
+      // MATCH shuffles the words of the session.
       expect(
-        res.body.questions.map(
-          (q: { prompt: { text: string } }) => q.prompt.text,
-        ),
+        res.body.questions
+          .map((q: { prompt: { text: string } }) => q.prompt.text)
+          .sort(),
       ).toEqual(['a1', 'a2', 'a3', 'b1']);
     });
 

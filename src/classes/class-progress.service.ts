@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MATURE_INTERVAL_DAYS } from '../stats/stats.service.js';
+import { MASTERED_LEVEL } from '../study/srs.js';
 import type { ProgressCounts } from './progress.js';
 
 /** Progress on assignments, computed from CardProgress and ReviewLog; nothing is stored. */
@@ -32,13 +32,13 @@ export class ClassProgressService {
       >`
         SELECT a.id AS "assignmentId", cp."userId",
           COUNT(*)::int AS "studiedCount",
-          COUNT(*) FILTER (WHERE cp.state = 'REVIEW' AND cp."scheduledDays" >= ${MATURE_INTERVAL_DAYS})::int AS "masteredCount",
+          COUNT(*) FILTER (WHERE cp."srsLevel" = ${MASTERED_LEVEL})::int AS "masteredCount",
           MAX(first_review."at") AS "lastFirstStudiedAt"
         FROM "ClassAssignment" a
         LEFT JOIN "PathItem" pi ON pi."pathId" = a."pathId"
         JOIN "Card" c ON c."deckId" = COALESCE(a."deckId", pi."deckId")
         JOIN "CardProgress" cp ON cp."cardId" = c.id
-          AND cp."userId" = ANY(${userIds}::uuid[]) AND cp.state <> 'NEW'
+          AND cp."userId" = ANY(${userIds}::uuid[])
         CROSS JOIN LATERAL (
           SELECT MIN(r."reviewedAt") AS "at" FROM "ReviewLog" r
           WHERE r."cardId" = cp."cardId" AND r."userId" = cp."userId"

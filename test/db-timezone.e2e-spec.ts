@@ -4,6 +4,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 // Hoisted above the imports: ConfigModule reads the environment when AppModule is imported.
@@ -52,12 +53,14 @@ describe('Due cards when Postgres does not run in UTC (e2e)', () => {
       include: { cards: { orderBy: { position: 'asc' } } },
     });
     await t.prisma.cardProgress.createMany({
-      data: deck.cards.map(({ id }, index) => ({
-        userId,
-        cardId: id,
-        state: 'REVIEW' as const,
-        due: new Date(Date.now() + (index ? HOUR : -HOUR)),
-      })),
+      data: deck.cards.map(({ id }, index) =>
+        withSrs({
+          userId,
+          cardId: id,
+          state: 'REVIEW',
+          due: new Date(Date.now() + (index ? HOUR : -HOUR)),
+        }),
+      ),
     });
 
     const get = async (path: string) =>

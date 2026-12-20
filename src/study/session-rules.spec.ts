@@ -4,8 +4,9 @@ import {
   firstAnswers,
   fitsMode,
   questionModes,
+  matchBoards,
   queueLeftOut,
-  sessionReward,
+  srsQuestionTypes,
 } from './session-rules.js';
 
 describe('answerPoints', () => {
@@ -67,24 +68,6 @@ describe('fitsMode', () => {
     expect(fitsMode('TRANSLATE', card('a', 'An a.'))).toBe(false);
     expect(fitsMode('TRANSLATE', card('a', '', 'Một a.'))).toBe(false);
     expect(fitsMode('FLIP', card('a'))).toBe(true);
-  });
-});
-
-describe('sessionReward', () => {
-  it.each([
-    ['FLIP', 5, 5],
-    ['MULTIPLE_CHOICE', 20, 10],
-    ['MATCH', 5, 10],
-    ['TYPE_ANSWER', 50, 10],
-    ['DICTATION', 5, 15],
-    ['MIXED', 5, 20],
-    // Short sessions: ceil(reward * n / 5)
-    ['FLIP', 1, 1],
-    ['DICTATION', 4, 12],
-    ['MIXED', 1, 4],
-    ['MIXED', 3, 12],
-  ] as const)('%s with %i cards earns %i', (mode, cards, coins) => {
-    expect(sessionReward(mode, cards)).toBe(coins);
   });
 });
 
@@ -153,5 +136,90 @@ describe('queueLeftOut', () => {
     expect(
       queueLeftOut({ ...counts, dueCount: 2, dueTaken: 2, studiedCount: 2 }),
     ).toEqual({ total: 0, notDue: 0, dailyNewLimit: 0, sessionLimit: 0 });
+  });
+});
+
+describe('matchBoards', () => {
+  const card = (n: number) => ({ term: `w${n}`, definition: `d${n}` });
+
+  it('splits 20 cards into 8 / 8 / 4, keeping the order', () => {
+    const cards = Array.from({ length: 20 }, (_, i) => card(i));
+    const boards = matchBoards(cards);
+    expect(boards.map((b) => b.length)).toEqual([8, 8, 4]);
+    expect(boards.flat()).toEqual(cards);
+  });
+
+  it('keeps two cards with the same term or definition apart when it can', () => {
+    const cards = [
+      { term: 'bank', definition: 'ngân hàng' },
+      { term: 'Bank', definition: 'bờ sông' },
+      ...Array.from({ length: 7 }, (_, i) => card(i)),
+      { term: 'x', definition: 'Ngân hàng' },
+    ];
+    const boards = matchBoards(cards);
+    expect(boards.map((b) => b.length)).toEqual([8, 2]);
+    expect(
+      boards[0].filter((c) => c.term.toLowerCase() === 'bank'),
+    ).toHaveLength(1);
+    expect(boards[0].some((c) => c.term === 'x')).toBe(false);
+  });
+
+  it('returns no board for no card', () => {
+    expect(matchBoards([])).toEqual([]);
+  });
+});
+
+describe('srsQuestionTypes', () => {
+  const words = (...levels: number[]) =>
+    levels.map((srsLevel) => ({ srsLevel, hasContext: true }));
+
+  it('uses the step of each level, level 5 taking step 4→5', () => {
+    expect(srsQuestionTypes(words(0, 1, 2, 3, 4, 5))).toEqual({
+      allCards: false,
+      types: ['QUIZ', 'QUIZ', 'TYPE', 'LISTEN', 'LISTEN', 'LISTEN'],
+      modes: [
+        'MULTIPLE_CHOICE',
+        'MULTIPLE_CHOICE',
+        'TYPE_ANSWER',
+        'DICTATION',
+        'DICTATION',
+        'DICTATION',
+      ],
+    });
+  });
+
+  it('makes the whole review flashcards under 4 words or with a CARD step', () => {
+    expect(srsQuestionTypes(words(0, 2, 3)).modes).toEqual([
+      'FLIP',
+      'FLIP',
+      'FLIP',
+    ]);
+    const steps = ['QUIZ', 'CARD', 'TYPE', 'LISTEN', 'LISTEN'] as const;
+    expect(srsQuestionTypes(words(0, 0, 3, 4), [...steps]).types).toEqual([
+      'CARD',
+      'CARD',
+      'CARD',
+      'CARD',
+    ]);
+  });
+
+  it('turns CONTEXT into QUIZ for a word without a context sentence', () => {
+    const steps = ['CONTEXT', 'CONTEXT', 'TYPE', 'LISTEN', 'LISTEN'] as const;
+    const result = srsQuestionTypes(
+      [
+        { srsLevel: 0, hasContext: true },
+        { srsLevel: 0, hasContext: false },
+        { srsLevel: 2, hasContext: false },
+        { srsLevel: 3, hasContext: false },
+      ],
+      [...steps],
+    );
+    expect(result.types).toEqual(['CONTEXT', 'QUIZ', 'TYPE', 'LISTEN']);
+    expect(result.modes).toEqual([
+      'MULTIPLE_CHOICE',
+      'MULTIPLE_CHOICE',
+      'TYPE_ANSWER',
+      'DICTATION',
+    ]);
   });
 });

@@ -4,6 +4,12 @@ import {
   levenshtein,
   normalizeAnswer,
   typoTolerance,
+  firstMeaning,
+  gradeEnglish,
+  gradeSentenceExact,
+  gradeVietnamese,
+  maskExample,
+  stripPosTag,
 } from './answer-check.js';
 
 describe('normalizeAnswer', () => {
@@ -88,5 +94,92 @@ describe('gradeChoice', () => {
       correct: false,
       rating: 'AGAIN',
     });
+  });
+});
+
+describe('gradeEnglish', () => {
+  it.each([
+    ['handle', 'handle', true],
+    ['  HANDLE ', 'handle', true],
+    ['look   after', 'look after', true],
+    ['handle', 'handle (v)', true],
+    ['run', 'run (n, v)', true],
+    ['handel', 'handle', false],
+    ['', 'handle', false],
+    ['dont', "don't", true],
+    ['well known', 'well-known', true],
+    ['well-known', 'well-known', true],
+    ['handles', 'handle', false],
+  ])('%j for %j is %s', (answer, expected, correct) => {
+    expect(gradeEnglish(answer, expected).correct).toBe(correct);
+  });
+});
+
+describe('gradeVietnamese', () => {
+  const definition = 'cầm, xử lý; điều khiển (máy)';
+  it.each([
+    ['cầm, xử lý; điều khiển (máy)', true],
+    ['Cầm', true],
+    ['xử lý', true],
+    ['điều khiển', true],
+    ['điều khiển (máy)', true],
+    ['xu ly', true],
+    ['XỬ LÝ.', true],
+    ['dieu khien', true],
+    ['cầm nắm', false],
+    ['', false],
+  ])('%j is %s', (answer, correct) => {
+    expect(gradeVietnamese(answer, definition).correct).toBe(correct);
+  });
+
+  it('splits at "/" too', () => {
+    expect(gradeVietnamese('quả táo', 'táo/quả táo').correct).toBe(true);
+  });
+});
+
+describe('gradeSentenceExact', () => {
+  it('ignores case, punctuation and spacing; English also accents', () => {
+    expect(
+      gradeSentenceExact('the  CAFÉ is open', 'The café is open.', 'en')
+        .correct,
+    ).toBe(true);
+    expect(
+      gradeSentenceExact('the cafe is open', 'The café is open.', 'en').correct,
+    ).toBe(true);
+    expect(
+      gradeSentenceExact('the cafe is opened', 'The café is open.', 'en')
+        .correct,
+    ).toBe(false);
+  });
+
+  it('keeps Vietnamese tone marks', () => {
+    expect(gradeSentenceExact('tôi đi học!', 'Tôi đi học.', 'vi').correct).toBe(
+      true,
+    );
+    expect(gradeSentenceExact('toi di hoc', 'Tôi đi học.', 'vi').correct).toBe(
+      false,
+    );
+  });
+});
+
+describe('firstMeaning / stripPosTag / maskExample', () => {
+  it('takes the first meaning without parentheses', () => {
+    expect(firstMeaning('cầm (bằng tay), xử lý; điều khiển')).toBe('cầm');
+    expect(firstMeaning('(n) con chó')).toBe('con chó');
+  });
+
+  it('drops a part-of-speech label at the end only', () => {
+    expect(stripPosTag('handle (v)')).toBe('handle');
+    expect(stripPosTag('(n)')).toBe('(n)');
+    expect(stripPosTag('make up (one’s mind)')).toBe('make up (one’s mind)');
+  });
+
+  it('hides the word, any case, not its other forms', () => {
+    expect(maskExample('Handle it. He handles boxes; handle!', 'handle')).toBe(
+      '______ it. He handles boxes; ______!',
+    );
+    expect(maskExample('Look after him.', 'look after')).toBe(
+      '__________ him.',
+    );
   });
 });

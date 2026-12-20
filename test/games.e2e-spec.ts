@@ -5,6 +5,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -73,7 +74,7 @@ describe('Games, translation and pronunciation (e2e)', () => {
 
   const study = (cardId: string, dueIn: number) =>
     t.prisma.cardProgress.create({
-      data: {
+      data: withSrs({
         userId: alice.userId,
         cardId,
         state: 'REVIEW',
@@ -83,7 +84,7 @@ describe('Games, translation and pronunciation (e2e)', () => {
         difficulty: 5,
         reps: 2,
         lastReview: new Date(Date.now() - DAY),
-      },
+      }),
     });
 
   const start = async (body: object) =>
@@ -165,6 +166,13 @@ describe('Games, translation and pronunciation (e2e)', () => {
           prompt: { text: 'Sông ở đây rất sâu.' },
           keyword: 'river',
           maxHints: 3,
+          pattern: '*** ***** ** **** **** ****.',
+          promptReverse: { text: 'The river is very deep here.', lang: 'en' },
+          patternReverse: '**** * *** *** ***.',
+          partOfSpeech: null,
+          exampleMasked: 'The _____ is very deep here.',
+          exampleTrans: 'Sông ở đây rất sâu.',
+          srsLevel: null,
         },
       ]);
 
@@ -199,8 +207,7 @@ describe('Games, translation and pronunciation (e2e)', () => {
         ]);
         const before = await study(cards[0].id, -DAY);
         const session = await start({ deckId, mode, pool: 'QUEUE' });
-        // Its words stay due, so the daily coin limit must apply.
-        expect(session.isPractice).toBe(true);
+        expect(session.isPractice).toBe(false);
         const text = mode === 'TRANSLATE' ? 'I see a river' : 'river';
         for (const reply of [text, 'nonsense here']) {
           expect(
@@ -221,19 +228,21 @@ describe('Games, translation and pronunciation (e2e)', () => {
     );
 
     it.each(['RHYTHM_TYPE', 'PRONUNCIATION'])(
-      '%s schedules a new word with HARD at most',
+      '%s brings a new word into the SRS at level 0',
       async (mode) => {
         const { cards } = await deckWith([{ term: 'river' }]);
         const reply = { cardId: cards[0].id, mode, answer: 'river' };
         expect(await answer(reply)).toMatchObject({
           correct: true,
-          rating: 'HARD',
-          rescheduled: true,
+          rating: 'GOOD',
+          rescheduled: false,
+          srsLevel: 0,
+          previousSrsLevel: null,
           points: null,
         });
         expect(await answer(reply)).toMatchObject({
-          rating: 'GOOD',
-          rescheduled: false,
+          srsLevel: 0,
+          previousSrsLevel: 0,
         });
       },
     );
@@ -248,7 +257,7 @@ describe('Games, translation and pronunciation (e2e)', () => {
           answer: 'nghĩa carbon footprint',
           durationMs: 200,
         }),
-      ).toMatchObject({ rating: 'GOOD', rescheduled: true });
+      ).toMatchObject({ rating: 'GOOD', rescheduled: false });
       expect(
         await answer({
           cardId,
@@ -275,7 +284,7 @@ describe('Games, translation and pronunciation (e2e)', () => {
       }).expect(400);
     });
 
-    it('TRANSLATE gives hints word by word', async () => {
+    it('TRANSLATE gives hints word by word, as stars', async () => {
       const { id: deckId, cards } = await deckWith([
         {
           term: 'river',
@@ -289,7 +298,11 @@ describe('Games, translation and pronunciation (e2e)', () => {
       for (let i = 0; i < 3; i++) {
         hints.push((await post('/study/hints', body).expect(200)).body.hint);
       }
-      expect(hints).toEqual(['The …', 'The river …', 'The river is …']);
+      expect(hints).toEqual([
+        'The ***** ** **** **** ****.',
+        'The river ** **** **** ****.',
+        'The river is **** **** ****.',
+      ]);
       await post('/study/hints', body).expect(409);
       expect(
         await answer({
@@ -299,7 +312,8 @@ describe('Games, translation and pronunciation (e2e)', () => {
         }),
       ).toMatchObject({
         correct: true,
-        rating: 'HARD',
+        rating: 'GOOD',
+        coins: 4, // 3 hints
         expected: 'The river is very deep here.',
       });
     });
@@ -359,7 +373,7 @@ describe('Games, translation and pronunciation (e2e)', () => {
         isBestScore: true,
         correctCount: 5,
         totalCount: 6,
-        coinsEarned: 15,
+        coinsEarned: 52, // 10 per right answer, +2 for the 3rd in a row
       });
       const [item] = (await get('/study/sessions')).items;
       expect(item).toMatchObject({ mode: 'WORD_BUILD', score: 615 });
@@ -380,8 +394,8 @@ describe('Games, translation and pronunciation (e2e)', () => {
           isBestScore: true,
           totalCount: 2,
           correctCount: 1,
-          coinsEarned: 6, // ceil(15 * 2 / 5)
-          coinBalance: 6,
+          coinsEarned: 10,
+          coinBalance: 10,
         });
       }
 
@@ -408,7 +422,7 @@ describe('Games, translation and pronunciation (e2e)', () => {
       ]);
     });
 
-    it('cannot end early without an answer, or in another mode', async () => {
+    it('cannot end early without an answer; other modes end early too, without a score', async () => {
       const { session } = await play([]);
       const empty = await complete(session.id, { early: true }).expect(409);
       expect(empty.body.code).toBe('STUDY_SESSION_INCOMPLETE');
@@ -425,16 +439,15 @@ describe('Games, translation and pronunciation (e2e)', () => {
         answer: 'a',
       });
       expect(result.points).toBeNull();
-      await complete(spoken.id, { early: true }).expect(409);
       await complete(spoken.id, { early: 'yes' }).expect(400);
-      await answer({
-        sessionId: spoken.id,
-        cardId: cards[1].id,
-        mode: 'PRONUNCIATION',
-        answer: 'b',
+      await complete(spoken.id).expect(409);
+      const done = await complete(spoken.id, { early: true }).expect(200);
+      expect(done.body).toMatchObject({
+        score: null,
+        isBestScore: false,
+        totalCount: 1,
+        coinsEarned: 0, // no coins for pronunciation
       });
-      const done = await complete(spoken.id).expect(200);
-      expect(done.body).toMatchObject({ score: null, isBestScore: false });
     });
   });
 });

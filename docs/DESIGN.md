@@ -202,10 +202,13 @@ model Card {
 model CardProgress {           // trạng thái SRS của 1 user với 1 thẻ
   userId     String
   cardId     String
-  state      CardState @default(NEW)
+  srsLevel     Int       @default(0)        // cấp SRS 0–5 (§4)
+  nextReviewAt DateTime?                    // null = không bao giờ đến hạn (Lv5 với chu kỳ 0)
+  srsLevelAt   DateTime  @default(now())    // lúc đổi cấp gần nhất; đổi chu kỳ Lv5 tính lại từ đây
+  state      CardState @default(NEW)        // cột FSRS cũ: giữ lại, không dùng nữa
   due        DateTime  @default(now())
-  stability  Float     @default(0)          // FSRS
-  difficulty Float     @default(0)          // FSRS
+  stability  Float     @default(0)
+  difficulty Float     @default(0)
   reps       Int       @default(0)
   lapses     Int       @default(0)
   lastReview DateTime?
@@ -213,9 +216,17 @@ model CardProgress {           // trạng thái SRS của 1 user với 1 thẻ
   card       Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
   @@id([userId, cardId])
   @@index([userId, due])
+  @@index([userId, nextReviewAt])
 }
 
-model ReviewLog {              // lịch sử mỗi lần trả lời — phục vụ thống kê & tối ưu FSRS
+model LearnedCard {            // cờ "đã thuộc" do user tự đánh, tách khỏi cấp SRS
+  userId    String
+  cardId    String
+  createdAt DateTime @default(now())
+  @@id([userId, cardId])
+}
+
+model ReviewLog {              // lịch sử mỗi lần trả lời — phục vụ thống kê và tính coin
   id         String    @id @default(uuid())
   userId     String
   cardId     String
@@ -224,6 +235,8 @@ model ReviewLog {              // lịch sử mỗi lần trả lời — phục
   correct    Boolean
   answer     String?                        // câu user gõ (dictation/type)
   durationMs Int?
+  hintsUsed      Int?                       // số gợi ý đã dùng, quyết định coin của câu
+  srsLevelBefore Int?                       // cấp trước khi trả lời; có giá trị = câu này đã đổi cấp
   reviewedAt DateTime  @default(now())
   sessionId  String?                        // null nếu trả lời ngoài phiên
   user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -239,6 +252,7 @@ model UserSettings {           // cài đặt luyện tập; chưa có dòng = m
   secondsPerQuestion Int?                   // null = không giới hạn giờ
   autoAdvance        Boolean @default(false)
   autoAdvanceDelayMs Int     @default(1500)
+  srsLevel5Days      Int     @default(0)    // chu kỳ ôn Lv5: 0 (đã thuộc, không ôn), 15, 30, 45, 60
   user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
@@ -246,7 +260,14 @@ model StudyHint {              // số gợi ý đã dùng cho một câu của 
   sessionId String
   cardId    String
   count     Int
+  positions Int[]  @default([])             // vị trí chữ đã mở (chọn ngẫu nhiên)
   @@id([sessionId, cardId])
+}
+
+model StudyMiss {              // Nối từ: một lần hết giờ, làm đứt chuỗi đúng
+  id        String   @id @default(uuid())
+  sessionId String
+  createdAt DateTime @default(now())
 }
 
 model StudySession {           // một lượt luyện tập
@@ -255,12 +276,14 @@ model StudySession {           // một lượt luyện tập
   deckId       String?                      // null nếu học nhiều deck, hoặc deck đã bị xoá
   pathId       String?                      // có giá trị nếu học cả lộ trình
   mode         SessionMode
-  isPractice   Boolean     @default(false)  // luyện tự do: từ chưa tới hạn giữ nguyên lịch
+  isPractice   Boolean     @default(false)  // luyện tự do: không đổi cấp SRS
+  isSrs        Boolean     @default(false)  // phiên ôn SRS: câu trả lời đổi cấp
   cardIds      String[]
-  coinsEarned  Int?                         // 3 số này và completedAt ghi một lần lúc hoàn thành
+  coinsEarned  Int?                         // các số này và completedAt ghi một lần lúc hoàn thành
+  coinsExpected Int?                        // coin tính từ câu trả lời, trước khi áp mức ngày
   totalCount   Int?
   correctCount Int?
-  coinsCapped  Boolean     @default(false)  // coin bị giảm vì chạm mức luyện tự do trong ngày
+  coinsCapped  Boolean     @default(false)  // coin bị giảm vì chạm DAILY_COIN_CAP
   score        Int?                         // chỉ ba game có điểm; điểm từng câu ở ReviewLog.points
   createdAt    DateTime    @default(now())
   completedAt  DateTime?
@@ -417,43 +440,97 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
 
 ## 4. Spaced repetition
 
-- **Thuật toán:** FSRS (dùng thư viện `ts-fsrs`) — chính xác hơn SM-2, đang là chuẩn của Anki. Lưu `stability`, `difficulty`, `due`, `state` trong `CardProgress`.
-- **Hàng đợi học hằng ngày** (`GET /study/queue`):
-  1. Thẻ đến hạn ôn: `due <= now`, sắp xếp theo `due`.
-  2. Thẻ mới: tối đa `dailyNewLimit − số thẻ mới đã học hôm nay` (tính theo `timezone` của user).
-- **Quy đổi kết quả sang rating:**
-  - Flip: user tự chọn Again/Hard/Good/Easy.
-  - Multiple choice / Match: sai → AGAIN; đúng → GOOD (đúng nhanh dưới ngưỡng → EASY).
-  - Dictation / Type answer: so khớp sau khi chuẩn hoá (lowercase, bỏ dấu câu, trim). Khoảng cách Levenshtein = 0 → GOOD, ≤ 1–2 ký tự (lỗi chính tả nhỏ) → HARD, còn lại → AGAIN.
-- Mỗi câu trả lời: cập nhật `CardProgress` và ghi `ReviewLog` trong cùng một transaction.
+- **Thuật toán: cấp SRS 0–5.** Từ đợt 2–3 cấp SRS thay FSRS. Các cột FSRS cũ vẫn còn trong `CardProgress` nhưng không dùng nữa, và thư viện `ts-fsrs` đã bị gỡ. Mỗi từ có `srsLevel`, `nextReviewAt` và `srsLevelAt`. Logic nằm ở `src/study/srs.ts`.
+  - Khoảng ôn: Lv0 ôn ngay, Lv1 sau 1 ngày, Lv2 sau 3, Lv3 sau 7, Lv4 sau 14.
+  - Lv5 theo chu kỳ của user (`UserSettings.srsLevel5Days`). Mặc định 0 = đã thuộc, không ôn nữa (`nextReviewAt = null`); có thể chọn 15, 30, 45 hoặc 60 ngày.
+- **Đến hạn** khi `srsLevel = 0` hoặc `nextReviewAt <= now`. Mọi số liệu ở trang chủ, deck, lộ trình, lớp và thống kê đều tính theo cấp: "đến hạn" như trên, "đang học" = Lv0, "đã thuộc" (`matureCards`, `masteredCount`) = Lv5, "đã học" = có dòng `CardProgress`.
+- **Chỉ phiên ôn SRS đổi cấp** (`StudySession.isSrs`). Câu trả lời đầu tiên của mỗi từ: đúng +1 (tối đa 5), sai −1 (tối thiểu 0). Ở Flashcard, user tự chọn cấp mới (`srsLevel` trong `POST /study/answers`). Cấp được lưu ngay lúc trả lời, nên dừng phiên giữa chừng vẫn giữ.
+- **Luyện thường** (mọi phiên không phải SRS) không đổi cấp. Nếu từ chưa có trong SRS, nó được thêm ở Lv0.
+- **Đổi chu kỳ Lv5** (`PUT /study/srs/settings`) tính lại `nextReviewAt` của mọi từ Lv5 = `srsLevelAt` + chu kỳ, hoặc `null` khi chu kỳ là 0.
+- **Chuyển dữ liệu FSRS:** migration `20261220120000_srs_levels` chỉ thêm cột và chạy lại được nhiều lần.
+  - NEW, LEARNING, RELEARNING → Lv0.
+  - REVIEW theo `scheduledDays`: ≤1 → Lv1, ≤3 → Lv2, ≤7 → Lv3, ≤14 → Lv4, còn lại Lv5.
+  - `nextReviewAt` lấy từ `due` cũ; riêng Lv5 là `null`.
+- **Trường cũ:** DTO vẫn trả `state`, `due`, `scheduledDays`, `rating`, `rescheduled` cho client cũ (deprecated). Các giá trị này được suy ra từ cấp; `due` của từ không bao giờ đến hạn là 9999-12-31.
 
 **Chi tiết đã hiện thực** (`src/study/`):
-- FSRS v6 mặc định của `ts-fsrs`, tỉ lệ nhớ mục tiêu 90%, bật fuzz (xê dịch ngẫu nhiên khoảng ôn để thẻ không dồn cùng ngày). `CardProgress` lưu thêm `scheduledDays`, `learningSteps`; `ReviewLog.prevState` ghi trạng thái trước khi trả lời. Lớp `Scheduler` bọc thư viện, phần còn lại không phụ thuộc kiểu của `ts-fsrs`.
-- **Thẻ mới hôm nay** = số `ReviewLog` có `prevState = NEW` từ 0h theo `timezone` của user. Giới hạn reset lúc nửa đêm giờ địa phương.
-- **Phạm vi hàng đợi:** có `deckId` → deck đó (đọc được, kể cả deck hệ thống, học trực tiếp không cần clone). Không có `deckId` → thẻ đến hạn ở mọi deck đọc được; thẻ mới từ deck của mình và deck đã bắt đầu học. Có `pathId` → mọi deck của lộ trình: thẻ đến hạn trước, rồi thẻ mới theo thứ tự deck trong lộ trình; vẫn theo giới hạn thẻ mới mỗi ngày. Gửi cả `deckId` và `pathId` → 400 `STUDY_SCOPE_CONFLICT`.
-- **Ngưỡng trả lời nhanh:** < 3 giây (trắc nghiệm/ghép cặp) → EASY. **Lỗi chính tả cho phép:** 0 ký tự với từ ≤ 4 chữ, 1 với ≤ 8, 2 với dài hơn. Chuẩn hoá Unicode NFC, giữ dấu tiếng Việt ("ban" ≠ "bán").
-- **Câu hỏi theo chế độ** (`POST /study/sessions`, không trả đáp án trừ FLIP):
-  - `FLIP`: hiện term, kèm cả thẻ để lật, và `previews` = ngày ôn tiếp theo cho từng nút Again/Hard/Good/Easy.
-  - `MULTIPLE_CHOICE`: hiện term, 4 phương án nghĩa (3 nghĩa sai lấy ngẫu nhiên trong cùng deck; deck nhỏ thì ít phương án hơn). Gửi lại đúng chuỗi đã chọn.
-  - `MATCH`: hiện các term, `matchChoices` = mọi nghĩa trong phiên, xáo trộn.
-  - `TYPE_ANSWER`: hiện nghĩa, gõ term; có `answerLength`.
-  - `DICTATION`: nghe rồi gõ term. Không có `audioUrl` thì trả `speakText` để frontend đọc bằng speech synthesis của trình duyệt (không hiển thị).
-  - `MIXED` (giao diện gọi là "Hỗn hợp"): mỗi câu một chế độ. Thẻ mới luân phiên FLIP, MULTIPLE_CHOICE; thẻ đã học luân phiên MULTIPLE_CHOICE, TYPE_ANSWER, DICTATION; không có MATCH. Mỗi câu trả `mode` thật của nó; `ReviewLog.mode` cũng ghi chế độ thật.
-- **Phiên học:** `POST /study/sessions` lưu một `StudySession` và trả `id` (`null` khi không có câu hỏi). Gửi `sessionId` kèm mỗi câu trả lời; client không gửi vẫn được chấm như cũ nhưng không có coin. Lỗi: 404 `STUDY_SESSION_NOT_FOUND`, 400 `STUDY_SESSION_MISMATCH` (thẻ ngoài phiên, hoặc sai chế độ), 409 `STUDY_SESSION_COMPLETED`.
-- **Hoàn thành và coin:** `POST /study/sessions/:id/complete` yêu cầu mọi thẻ còn tồn tại trong phiên đã được trả lời (thiếu → 409 `STUDY_SESSION_INCOMPLETE`). Điểm tính theo câu trả lời đầu tiên của mỗi thẻ; trả lời sai vẫn được coin. Mức thưởng: FLIP 5, MULTIPLE_CHOICE 10, MATCH 10, TYPE_ANSWER 10, DICTATION 15, MIXED 20; phiên có n < 5 thẻ được `ceil(mức × n / 5)`. Đánh dấu hoàn thành, ghi sổ và cộng số dư nằm trong một transaction; gọi lại hay gọi đồng thời chỉ cộng một lần và trả đúng kết quả đã lưu.
-- **Luyện tự do** (`isPractice`): `pool: "ALL"` lấy mọi từ trong phạm vi (đến hạn, rồi đã học theo thứ tự ngẫu nhiên, rồi chưa học, không theo giới hạn từ mới mỗi ngày); `replayOf` làm lại các từ của một phiên cũ. Từ đã học mà chưa tới hạn giữ nguyên lịch ôn (`rescheduled: false`) vì ôn sớm theo ý thích không phản ánh trí nhớ; câu trả lời vẫn ghi `ReviewLog`. Các phiên này cho tối đa 100 coin mỗi ngày địa phương (`PRACTICE_DAILY_COINS`), khoá dòng `User` khi tính nên hoàn thành đồng thời không vượt mức.
-- **Gợi ý** (`src/study/hints.ts`): `TYPE_ANSWER`, `DICTATION` có `pattern` và `maxHints`. `POST /study/hints` mở thêm một chữ, tối đa 3 lần, đếm ở server trong `StudyHint`. Đúng sau khi dùng gợi ý thì rating cao nhất là HARD.
-- **6 cấp ghi nhớ** (`src/study/levels.ts`) suy ra từ trạng thái FSRS, không lưu riêng: 1 đang học/học lại; còn lại theo khoảng ôn 1–3, 4–9, 10–20, 21–59, từ 60 ngày. Cấp 5 và 6 cộng lại bằng `matureCards`.
-- **Bài luyện đặc biệt** (luật ở `src/study/session-rules.ts`; tên, hình và cách chơi do frontend quyết). Mặc định `pool: "ALL"`, không nằm trong `MIXED`:
-  - `RHYTHM_TYPE` (thấy từ và gõ lại), `QUICK_CHOICE` (như trắc nghiệm, không có EASY), `WORD_BUILD` (ghép `letters`, phải đúng hết; chỉ từ có 3–20 chữ): ba game có điểm. Mỗi câu đúng 100 điểm, thưởng nhanh tới 50, thưởng chuỗi đúng tới 50; chỉ tính câu trả lời đầu của mỗi từ. Kết thúc sớm được bằng `POST /study/sessions/:id/complete {early: true}`, coin tính theo số từ đã trả lời.
-  - `TRANSLATE`: dịch `exampleTrans` sang câu mẫu `example`, so từng từ. Sai 1 từ (câu từ 5 từ) hoặc 2 từ (từ 12 từ) vẫn đúng, HARD. Câu đúng nghĩa nhưng khác câu mẫu vẫn bị chấm sai.
-  - `PRONUNCIATION`: nhận chữ do trình duyệt nghe được, kèm `alternatives`. Backend không nhận âm thanh.
-  - `RHYTHM_TYPE`, `TRANSLATE`, `PRONUNCIATION` không đo trí nhớ nghĩa nên không đổi lịch của từ đã học, và từ mới được HARD là cao nhất. Từ đến hạn vì vậy vẫn đến hạn, nên các phiên này luôn là luyện tự do để mức 100 coin mỗi ngày có tác dụng.
-  - Coin: RHYTHM_TYPE 10, QUICK_CHOICE 10, WORD_BUILD 15, TRANSLATE 20, PRONUNCIATION 10.
-- **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó. `deckId` và `deckTitle` là `null` nếu học nhiều deck, deck đã xoá, hoặc chủ deck đã chuyển sang riêng tư. Phiên học cả lộ trình có `pathId` và `pathTitle`.
-- **Từ không vào phiên** (`leftOut` trong kết quả `POST /study/sessions`, `null` khi `replayOf`): số từ trong phạm vi hợp chế độ mà không có trong phiên, chia theo lý do: `notDue` (đã học, chưa đến hạn), `dailyNewLimit` (từ mới vượt hạn mức hôm nay), `sessionLimit` (vượt `limit`). Với `pool: "QUEUE"` mặc định, bộ 23 từ mới chỉ ra 20 câu vì `limit` mặc định 20 và `dailyNewLimit` mặc định 20; muốn học cả bộ thì gửi `pool: "ALL"` với `limit` (tối đa 100) không nhỏ hơn số từ.
-- **Ngữ cảnh** (`Card.context`): hiện trong `prompt.context` chỉ khi prompt là term (FLIP, MULTIPLE_CHOICE, QUICK_CHOICE, MATCH, PRONUNCIATION), không bao giờ ở chế độ gõ hay ghép chữ vì câu chứa đáp án.
-- `POST /study/answers` trả `{ correct, rating, expected, distance?, state, due, scheduledDays, card }`, `card` là cả thẻ để hiện mọi mặt sau khi trả lời (chế độ gõ gộp với flashcard); lỗi `STUDY_RATING_REQUIRED` (FLIP thiếu rating), `STUDY_ANSWER_REQUIRED`, `CARD_NOT_FOUND`.
+- **Hàng đợi** (`GET /study/queue`, `pool: "QUEUE"`):
+  - Gồm từ đến hạn theo `nextReviewAt`, rồi từ mới, tối đa `dailyNewLimit` trừ số từ mới đã học hôm nay.
+  - **Từ mới hôm nay** = số `ReviewLog` có `prevState = NEW` tính từ 0h theo `timezone` của user.
+  - **Phạm vi:**
+    - Có `deckId` → deck đó (deck đọc được, kể cả deck hệ thống).
+    - Không có `deckId` → từ đến hạn ở mọi deck đọc được, cộng từ mới ở deck của mình và deck đã bắt đầu học.
+    - Có `pathId` → mọi deck của lộ trình.
+    - Gửi cả `deckId` và `pathId` → 400 `STUDY_SCOPE_CONFLICT`.
+- **Phiên ôn SRS** (`POST /study/srs/sessions`):
+  - Chỉ lấy từ đến hạn, theo `nextReviewAt` rồi `cardId`. Lọc được theo `deckId`, `level`, `q`.
+  - `limit` từ 1 đến 100, mặc định 20.
+  - `stepTypes` là 5 dạng câu cho 5 cấp đầu, mỗi dạng một trong CARD, QUIZ, CONTEXT, TYPE, LISTEN; mặc định QUIZ, QUIZ, TYPE, LISTEN, LISTEN. Mỗi câu trả `srsLevel` và `srsType`.
+  - CONTEXT dùng `Card.context`; từ không có ngữ cảnh thì thành QUIZ.
+- **Tổng quan SRS:**
+  - `GET /study/srs/counts`: số từ mỗi cấp, số đến hạn, số Lv0.
+  - `GET /study/srs/words`: danh sách 10 từ một trang, lọc theo `q`, `deckId`, `level`, `dueOnly`.
+  - `PATCH /study/srs/level`: đặt cấp bằng tay; 404 `CARD_NOT_FOUND` nếu không đọc được thẻ.
+  - `GET` và `PUT /study/srs/settings`: chu kỳ Lv5.
+- **Cờ "đã thuộc"** (`LearnedCard`, trả ra là `isLearned`): tách khỏi cấp SRS.
+  - `PATCH /cards/learned` đặt hàng loạt, 1–500 thẻ; 404 nếu có thẻ không đọc được.
+  - `POST /study/sessions/:id/complete` nhận `learned[]`, chỉ áp cho thẻ trong phiên.
+- **Trang Luyện tập** (`pool: "PRACTICE"`):
+  - `deckIds` tối đa 10 deck. Không gửi thì lấy các deck đã học.
+  - `learned`: `NOT_LEARNED` (mặc định), `LEARNED` hoặc `ALL`.
+  - `order`: `RANDOM` (cố định theo `seed`) hoặc `SEQUENTIAL` (theo thứ tự deck rồi vị trí thẻ).
+  - `limit` tối đa 200. Phiên trả `practice.nextCursor`; gửi lại qua `after` để lấy lượt kế tiếp.
+  - `GET /study/practice/count` cho biết "N từ sẵn sàng".
+  - Không được gửi kèm `deckId`/`pathId`/`replayOf` → `STUDY_SCOPE_CONFLICT`.
+  - `pool: "ALL"` vẫn chạy như trước.
+- **Làm lại** (`replayOf`): `wrongOnly: true` chỉ lấy các từ mà lần trả lời đầu bị sai. Phiên làm lại vẫn được coin như thường.
+- **Câu hỏi theo chế độ** (không trả đáp án, trừ FLIP). Mỗi câu có thêm `partOfSpeech`, `exampleMasked` (câu ví dụ đã che từ cần đoán), `exampleTrans`, `srsLevel`. FLIP không còn `previews`.
+  - `MULTIPLE_CHOICE`: 4 phương án nghĩa lấy trong cùng deck.
+  - `MATCH`:
+    - Câu được xáo trộn rồi chia thành `matchBoards`, mỗi bảng tối đa 8 cặp. Một bảng không chứa hai term hay hai nghĩa trùng nhau.
+    - Ghép sai thì từ chưa chốt và được ghép lại; lần ghép đúng đầu tiên chốt từ đó. Gửi `""` nghĩa là bỏ, chốt sai.
+    - `POST /study/sessions/:id/match-miss` ghi một lần hết giờ và làm đứt chuỗi đúng.
+  - `TYPE_ANSWER`:
+    - Chiều `VI_EN` (mặc định): thấy nghĩa, gõ term.
+    - Chiều `EN_VI`: thấy term, gõ nghĩa. Dùng `promptReverse` và `patternReverse`.
+    - Đổi chiều được giữa phiên, bằng `direction` gửi kèm câu trả lời và gợi ý.
+  - `DICTATION`: nghe rồi gõ term. Thẻ không có `audioUrl` thì trả `speakText`.
+  - `TRANSLATE`:
+    - `pattern` dùng `*` cho mỗi chữ/số của câu đích; có `promptReverse`/`patternReverse` cho chiều ngược lại.
+    - Chấm khớp chính xác sau chuẩn hoá: NFKC, chữ thường, bỏ dấu câu. Tiếng Anh bỏ dấu, tiếng Việt giữ dấu.
+- **Chấm gõ** (`src/study/answer-check.ts`), không cho sai chính tả:
+  - **Tiếng Anh:** không phân biệt hoa thường, bỏ khoảng trắng thừa, bỏ đuôi từ loại như "(n)".
+  - **Tiếng Việt:** không phân biệt hoa thường. Nghĩa được tách theo `,` `;` `/`, đúng một nghĩa là đúng. Bỏ ngoặc và dấu câu. Gõ không dấu vẫn đúng.
+- **Gợi ý** (`POST /study/hints`, `src/study/hints.ts`):
+  - Tối đa 3 lần. Chế độ gõ mở chữ ở vị trí ngẫu nhiên; server nhớ vị trí trong `StudyHint.positions`. `TRANSLATE` mở cả từ kế tiếp.
+  - Phiên SRS: từ ở Lv3 trở lên không có gợi ý (`maxHints = 0`, 409 `STUDY_HINT_LIMIT`).
+  - Câu trả lời gửi kèm `hintsUsed`; server lấy số lớn hơn giữa số này và số đã đếm.
+- **Coin theo câu** (`src/study/coins.ts`):
+  - Câu đúng được: trắc nghiệm, nối từ, flashcard 10 xu. Gõ và nghe-gõ 10/8/6/3 xu theo số gợi ý đã dùng (0/1/2/3). Dịch câu 15/12/8/4. PRONUNCIATION 0. Câu sai 0.
+  - Thưởng chuỗi đúng: +2 từ câu thứ 3, +5 từ câu thứ 5, +8 từ câu thứ 10. Dịch câu không có thưởng chuỗi.
+  - Mỗi từ chỉ tính lần chốt đầu tiên.
+  - Server tính coin từ các câu trả lời đã lưu. `POST /study/answers` trả `coins`, `streak`, `sessionCoins` để client hiện.
+- **Lưu & Hoàn thành** (`POST /study/sessions/:id/complete`):
+  - Đây là lúc duy nhất trả coin. Gọi lại hay gọi đồng thời chỉ trả một lần.
+  - `early: true` kết thúc sớm ở mọi chế độ khi đã trả lời ít nhất 1 câu.
+  - Mỗi phiên tối đa 5000 xu. Mỗi ngày (theo `timezone`) tối đa `DAILY_COIN_CAP` (env, mặc định 2000), cộng mọi phiên; khi tính thì khoá dòng `User`.
+  - Kết quả có `coinsExpected`, `coinsEarned`, `dailyCapReached`.
+  - Đánh dấu hoàn thành, ghi sổ và cộng số dư nằm trong cùng một transaction.
+- **Sửa chấm** (`PATCH /study/answers/:id {correct}`): chỉ trước khi lưu phiên; lỗi 404 `STUDY_ANSWER_NOT_FOUND`.
+- **Phiên học:** lỗi 404 `STUDY_SESSION_NOT_FOUND`; 400 `STUDY_SESSION_MISMATCH` (thẻ ngoài phiên, hoặc sai chế độ); 409 `STUDY_SESSION_COMPLETED`.
+- **Bài luyện đặc biệt** (`RHYTHM_TYPE`, `QUICK_CHOICE`, `WORD_BUILD`, `TRANSLATE`, `PRONUNCIATION`): luật ở `src/study/session-rules.ts`.
+  - Ba game đầu có điểm: mỗi câu đúng 100 điểm, thưởng nhanh tới 50, thưởng chuỗi tới 50.
+  - `PRONUNCIATION` nhận chữ do trình duyệt nghe được, kèm `alternatives`.
+- **6 cấp cũ** (`GET /study/levels`, `src/study/levels.ts`): giữ cho client cũ; cấp hiển thị = `srsLevel + 1`.
+- **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó.
+- **Từ không vào phiên** (`leftOut`): `notDue`, `dailyNewLimit`, `sessionLimit`.
+- **Ngữ cảnh** (`Card.context`): chỉ hiện khi prompt là term, không bao giờ ở chế độ gõ.
+- `POST /study/answers` trả:
+  - `answerId`, `correct`, `coins`, `streak`, `sessionCoins`.
+  - `srsLevel`, `previousSrsLevel`, `nextReviewAt`, `isDue`.
+  - `expected`, `distance`, `points`.
+  - `card`: cả thẻ.
+  - Các trường cũ ở trên.
 
 ---
 
@@ -496,6 +573,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | PATCH / DELETE | `/decks/:id` | Sửa / xoá (chỉ chủ sở hữu) |
 | POST | `/decks/:id/clone` | Clone deck hệ thống/public sang deck của tôi |
 | GET | `/cards?q=&status=&deckId=&page=&pageSize=` | Từ của mọi deck, mới nhất trước, có tìm kiếm và lọc |
+| PATCH | `/cards/learned` | Đánh dấu "đã thuộc" hàng loạt `{items: [{cardId, learned}]}` (1–500) |
 | GET | `/decks/:id/cards` | Danh sách thẻ |
 | POST | `/decks/:id/cards` | Thêm thẻ (một hoặc nhiều) |
 | POST | `/decks/:id/cards/import` | Import CSV / dán văn bản "term - definition" |
@@ -539,7 +617,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | PUT / DELETE | `/paths/:slug/pin` | Ghim / bỏ ghim, gọi lại nhiều lần được (204) |
 
 - **Nhóm** là danh sách cố định trong `src/paths/path-groups.ts`: Theo level, THPT, IELTS, IELTS Nâng cao, TOEIC, Người nổi tiếng khuyên dùng, Người đi làm & Chuyên ngành, THCS & Tiểu học. Nhóm chưa có lộ trình vẫn được trả về với `pathCount = 0`.
-- **Tiến độ** không lưu riêng mà tính từ `CardProgress`: `progressPercent` = số thẻ đã thuộc (`REVIEW`, khoảng ôn ≥ 21 ngày, cùng định nghĩa với `/stats`) / tổng số thẻ, làm tròn xuống. Mọi deck đều mở, không có khoá PRO.
+- **Tiến độ** không lưu riêng mà tính từ `CardProgress`: `progressPercent` = số thẻ đã thuộc (cấp SRS 5, cùng định nghĩa với `/stats`) / tổng số thẻ, làm tròn xuống. Mọi deck đều mở, không có khoá PRO.
 - **Học:** từng deck qua `deckId`, cả lộ trình qua `pathId` của `/study/queue` và `/study/sessions`.
 - Lỗi: 404 `PATH_NOT_FOUND`.
 
@@ -557,11 +635,19 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/study/queue?deckId=&pathId=&limit=` | Thẻ cần học hôm nay (ôn + mới) |
-| POST | `/study/sessions` | Bắt đầu phiên học `{deckId? \| pathId?, pool?, mode, limit? (1–100, mặc định 20)}` hoặc `{replayOf, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
+| POST | `/study/sessions` | Bắt đầu phiên học `{deckId? \| pathId?, pool?, mode, limit? (1–200, mặc định 20), direction?}`, trang Luyện tập `{pool: "PRACTICE", deckIds?, learned?, order?, seed?, after?}` hoặc `{replayOf, wrongOnly?, mode}` → trả câu hỏi đã sinh |
 | GET | `/study/sessions?limit=` | Lịch sử luyện tập: các phiên đã hoàn thành (limit 1–50, mặc định 20) |
-| POST | `/study/sessions/:id/complete` | Hoàn thành phiên, nhận coin |
-| POST | `/study/answers` | Gửi câu trả lời `{cardId, mode, sessionId?, rating? , answer?, durationMs}` → kết quả đúng/sai + lịch ôn mới |
-| POST | `/study/hints` | Mở thêm một chữ của đáp án `{sessionId, cardId}` |
+| POST | `/study/sessions/:id/complete` | Lưu & Hoàn thành `{early?, learned?}`: trả coin một lần |
+| POST | `/study/sessions/:id/match-miss` | Nối từ: báo hết giờ, đứt chuỗi đúng |
+| POST | `/study/answers` | Gửi câu trả lời `{cardId, mode, sessionId?, rating?, srsLevel?, answer?, hintsUsed?, direction?, durationMs}` → đúng/sai, coin, cấp SRS mới |
+| PATCH | `/study/answers/:id` | Sửa chấm `{correct}` trước khi lưu phiên |
+| POST | `/study/hints` | Mở thêm gợi ý `{sessionId, cardId, direction?}` |
+| GET | `/study/practice/count?deckIds=&learned=` | Số từ sẵn sàng cho trang Luyện tập |
+| POST | `/study/srs/sessions` | Phiên ôn SRS `{deckId?, level?, q?, limit?, stepTypes?, direction?}` |
+| GET | `/study/srs/counts?deckId=` | Số từ mỗi cấp, đến hạn, Lv0 |
+| GET | `/study/srs/words?page=&level=&deckId=&q=&dueOnly=` | Danh sách từ trong SRS (10/trang) |
+| PATCH | `/study/srs/level` | Đặt cấp bằng tay `{cardId, level}` |
+| GET / PUT | `/study/srs/settings` | Chu kỳ ôn Lv5 `{level5Days: 0\|15\|30\|45\|60}` |
 | GET | `/study/summary` | Số thẻ đến hạn theo từng deck |
 | GET | `/study/levels?deckId=` | Số từ ở 6 cấp ghi nhớ |
 | GET | `/study/levels/words?level=&deckId=&q=` | Từ đã học theo cấp, sắp đến hạn trước |
@@ -575,7 +661,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/stats/practice?days=` | Kết quả các phiên đã hoàn thành, tổng và theo chế độ |
 
 **Chi tiết đã hiện thực** (`src/stats/`): mọi "ngày" là ngày theo `timezone` trong hồ sơ user; Postgres đổi giờ UTC sang giờ địa phương khi gộp (`AT TIME ZONE`).
-- `overview`: `totalCards` (thẻ trong deck của mình, cộng deck đọc được mà mình đã học ít nhất 1 thẻ; cùng phạm vi với `/study/summary`), `studiedCards`, `learningCards`, `matureCards` (đang ôn, khoảng ôn ≥ 21 ngày — "đã thuộc"), `dueCards`, `totalReviews`, `reviewsToday`, `accuracy30d` (tỉ lệ đúng 30 ngày, `null` nếu chưa ôn), `currentStreak` (chuỗi ngày học liên tiếp tính đến hôm nay, vẫn giữ nếu hôm qua có học), `longestStreak`, `shieldedDays` (ngày được tấm chắn bù trong 14 ngày gần nhất), `studiedToday`.
+- `overview`: `totalCards` (thẻ trong deck của mình, cộng deck đọc được mà mình đã học ít nhất 1 thẻ; cùng phạm vi với `/study/summary`), `studiedCards`, `learningCards`, `matureCards` (cấp SRS 5 — "đã thuộc"), `dueCards`, `totalReviews`, `reviewsToday`, `accuracy30d` (tỉ lệ đúng 30 ngày, `null` nếu chưa ôn), `currentStreak` (chuỗi ngày học liên tiếp tính đến hôm nay, vẫn giữ nếu hôm qua có học), `longestStreak`, `shieldedDays` (ngày được tấm chắn bù trong 14 ngày gần nhất), `studiedToday`.
 - `heatmap?from=&to=` (YYYY-MM-DD, mặc định 365 ngày đến hôm nay, tối đa 400 ngày, sai → 400 `STATS_INVALID_RANGE`): chỉ trả các ngày có lượt ôn.
 - `forecast?days=` (1–365, mặc định 30): mỗi ngày một phần tử từ hôm nay; thẻ quá hạn cộng vào hôm nay; bỏ qua thẻ thuộc deck riêng tư của người khác.
 
