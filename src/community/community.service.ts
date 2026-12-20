@@ -4,7 +4,8 @@ import { paginationArgs } from '../common/pagination.js';
 import { textSearch } from '../common/search.js';
 import { DecksService, toDeckDto } from '../decks/decks.service.js';
 import {
-  sharedFolderInclude,
+  folderInclude,
+  FoldersService,
   toFolderDto,
 } from '../folders/folders.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -35,6 +36,7 @@ export class CommunityService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly decks: DecksService,
+    private readonly folders: FoldersService,
   ) {}
 
   async listDecks(
@@ -80,19 +82,33 @@ export class CommunityService {
   ): Promise<CommunityFolderListDto> {
     const where: Prisma.FolderWhereInput = {
       visibility: 'PUBLIC',
-      ...matches(query.q),
+      // A public subfolder of a public folder is reached by opening its parent.
+      AND: [
+        {
+          OR: [
+            { parentId: null },
+            { parent: { visibility: { not: 'PUBLIC' } } },
+          ],
+        },
+        matches(query.q),
+      ],
     };
     const [folders, total] = await this.prisma.$transaction([
       this.prisma.folder.findMany({
         where,
-        include: sharedFolderInclude,
+        include: folderInclude,
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
         ...paginationArgs(query),
       }),
       this.prisma.folder.count({ where }),
     ]);
+    const forest = await this.folders.forest([
+      ...new Set(folders.map((folder) => folder.ownerId)),
+    ]);
     return {
-      items: folders.map((folder) => toFolderDto(folder, user)),
+      items: folders.map((folder) =>
+        toFolderDto(folder, user, forest.stats(folder.id, user.id)),
+      ),
       page: query.page,
       pageSize: query.pageSize,
       total,

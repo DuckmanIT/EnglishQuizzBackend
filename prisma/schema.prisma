@@ -210,16 +210,20 @@ model RefreshToken {
 model Folder {
   id          String     @id @default(uuid()) @db.Uuid
   ownerId     String     @db.Uuid
+  parentId    String?    @db.Uuid // null = top level; always a folder of the same owner, at most 5 levels deep
   title       String
   description String?
   visibility  Visibility @default(PRIVATE)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
-  owner User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  decks Deck[]
+  owner    User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children Folder[] @relation("FolderTree")
+  decks    Deck[]
 
   @@index([ownerId])
+  @@index([parentId])
   @@index([visibility])
 }
 

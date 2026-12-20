@@ -67,10 +67,15 @@ describe('Folders, sharing and community (e2e)', () => {
       const ielts = await folder({ title: ' IELTS ', description: 'x' });
       expect(ielts).toEqual({
         id: expect.any(String),
+        parentId: null,
+        depth: 1,
         title: 'IELTS',
         description: 'x',
         visibility: 'PRIVATE',
+        childCount: 0,
         deckCount: 0,
+        cardCount: 0,
+        directDeckCount: 0,
         isOwner: true,
         author: {
           id: alice.userId,
@@ -167,6 +172,280 @@ describe('Folders, sharing and community (e2e)', () => {
       await call(alice, 'get', `/folders/${id}`).expect(404);
       const kept = await call(alice, 'get', `/decks/${inside.id}`).expect(200);
       expect(kept.body.folderId).toBeNull();
+    });
+  });
+
+  describe('nested folders', () => {
+    const sub = (parent: { id: string }, title: string, body: object = {}) =>
+      folder({ title, parentId: parent.id, ...body });
+    const move = (id: string, parentId: string | null, user = alice) =>
+      call(user, 'patch', `/folders/${id}`, { parentId });
+    const addCards = (deckId: string, count: number) =>
+      call(alice, 'post', `/decks/${deckId}/cards`, {
+        cards: Array.from({ length: count }, (_, i) => ({
+          term: `w${i}`,
+          definition: `d${i}`,
+        })),
+      }).expect(201);
+    const parentOf = async (id: string) =>
+      (await t.prisma.folder.findUniqueOrThrow({ where: { id } })).parentId;
+
+    it('creates subfolders, shows them with a breadcrumb and totals the tree', async () => {
+      const a = await folder({ title: 'A' });
+      const b = await sub(a, 'B');
+      const c = await sub(b, 'C');
+      expect(b).toMatchObject({ parentId: a.id, depth: 2 });
+      expect(c).toMatchObject({ parentId: b.id, depth: 3 });
+      await addCards((await deck({ title: 'in A', folderId: a.id })).id, 2);
+      await addCards((await deck({ title: 'in C', folderId: c.id })).id, 3);
+      await deck({ title: 'in C too', folderId: c.id });
+
+      const detail = await call(alice, 'get', `/folders/${a.id}`).expect(200);
+      expect(detail.body).toMatchObject({
+        childCount: 1,
+        directDeckCount: 1,
+        deckCount: 3,
+        cardCount: 5,
+        breadcrumb: [],
+        children: [{ id: b.id, title: 'B', deckCount: 2, cardCount: 3 }],
+      });
+      expect(detail.body.decks.map((d: { title: string }) => d.title)).toEqual([
+        'in A',
+      ]);
+      const deep = await call(alice, 'get', `/folders/${c.id}`).expect(200);
+      expect(deep.body.breadcrumb).toEqual([
+        { id: a.id, title: 'A' },
+        { id: b.id, title: 'B' },
+      ]);
+
+      // The flat list has every level.
+      const list = await call(alice, 'get', '/folders').expect(200);
+      expect(titles(list.body)).toEqual(['A', 'B', 'C']);
+    });
+
+    it('returns the tree with the decks, by title', async () => {
+      const b = await folder({ title: 'b' });
+      const a = await folder({ title: 'A' });
+      const child = await sub(a, 'child');
+      await deck({ title: 'z', folderId: child.id });
+      await deck({ title: 'Y', folderId: child.id });
+      await deck({ title: 'loose' });
+      await deck({ title: 'theirs' }, bob);
+      const res = await call(alice, 'get', '/folders/tree').expect(200);
+      expect(res.body).toMatchObject({
+        folders: [
+          {
+            id: a.id,
+            deckCount: 2,
+            decks: [],
+            children: [
+              {
+                id: child.id,
+                children: [],
+                decks: [{ title: 'Y' }, { title: 'z' }],
+              },
+            ],
+          },
+          { id: b.id, children: [], decks: [] },
+        ],
+        decks: [{ title: 'loose' }],
+      });
+      expect(res.body.decks).toHaveLength(1);
+    });
+
+    it('refuses a parent that is not mine and a sixth level', async () => {
+      const theirs = await folder({ visibility: 'PUBLIC' }, bob);
+      const notMine = await call(alice, 'post', '/folders', {
+        title: 'x',
+        parentId: theirs.id,
+      }).expect(404);
+      expect(notMine.body.code).toBe('FOLDER_NOT_FOUND');
+      await call(alice, 'post', '/folders', {
+        title: 'x',
+        parentId: 'nope',
+      }).expect(400);
+
+      let parent = await folder({ title: '1' });
+      for (let level = 2; level <= 5; level++) {
+        parent = await sub(parent, String(level));
+      }
+      expect(parent.depth).toBe(5);
+      const tooDeep = await call(alice, 'post', '/folders', {
+        title: '6',
+        parentId: parent.id,
+      }).expect(422);
+      expect(tooDeep.body.code).toBe('FOLDER_TOO_DEEP');
+    });
+
+    it('moves folders with everything inside, but never into themselves', async () => {
+      const a = await folder({ title: 'A' });
+      const b = await sub(a, 'B');
+      const c = await sub(b, 'C');
+      const other = await folder({ title: 'Other' });
+
+      for (const target of [b.id, c.id]) {
+        const res = await move(b.id, target).expect(422);
+        expect(res.body.code).toBe('FOLDER_CYCLE');
+      }
+      const moved = await move(b.id, other.id).expect(200);
+      expect(moved.body).toMatchObject({ parentId: other.id, depth: 2 });
+      expect(await parentOf(c.id)).toBe(b.id);
+      // A rename leaves it where it is; null moves it to the top level.
+      await call(alice, 'patch', `/folders/${b.id}`, { title: 'B2' }).expect(
+        200,
+      );
+      expect(await parentOf(b.id)).toBe(other.id);
+      expect((await move(b.id, null).expect(200)).body.parentId).toBeNull();
+
+      // Depth counts the whole branch being moved: B ─ C is two levels.
+      let parent = await folder({ title: '1' });
+      for (let level = 2; level <= 4; level++) {
+        parent = await sub(parent, String(level));
+      }
+      const deep = await move(b.id, parent.id).expect(422);
+      expect(deep.body.code).toBe('FOLDER_TOO_DEEP');
+      await move(c.id, parent.id).expect(200);
+
+      const theirs = await folder({}, bob);
+      expect((await move(b.id, theirs.id).expect(404)).body.code).toBe(
+        'FOLDER_NOT_FOUND',
+      );
+      await move(b.id, theirs.id, bob).expect(404);
+    });
+
+    it('moves subfolders and decks up to the parent on delete', async () => {
+      const a = await folder({ title: 'A' });
+      const b = await sub(a, 'B');
+      const c = await sub(b, 'C');
+      const inB = await deck({ folderId: b.id });
+      await call(alice, 'delete', `/folders/${b.id}`).expect(204);
+      expect(await parentOf(c.id)).toBe(a.id);
+      const kept = await call(alice, 'get', `/decks/${inB.id}`).expect(200);
+      expect(kept.body.folderId).toBe(a.id);
+
+      // Deleting a top-level folder moves its content to the top level.
+      await call(alice, 'delete', `/folders/${a.id}`).expect(204);
+      expect(await parentOf(c.id)).toBeNull();
+      const top = await call(alice, 'get', `/decks/${inB.id}`).expect(200);
+      expect(top.body.folderId).toBeNull();
+    });
+
+    it('shares each subfolder by its own visibility', async () => {
+      const top = await folder({ title: 'Top', visibility: 'PUBLIC' });
+      const open = await sub(top, 'Open', { visibility: 'PUBLIC' });
+      const hidden = await sub(top, 'Hidden');
+      const inHidden = await sub(hidden, 'Inside hidden', {
+        visibility: 'PUBLIC',
+      });
+      await addCards(
+        (await deck({ folderId: open.id, visibility: 'PUBLIC' })).id,
+        4,
+      );
+      await deck({ folderId: open.id }); // private
+      await deck({ folderId: hidden.id, visibility: 'PUBLIC' });
+
+      const seen = await call(bob, 'get', `/folders/${top.id}`).expect(200);
+      expect(seen.body).toMatchObject({
+        isOwner: false,
+        childCount: 1,
+        deckCount: 1,
+        cardCount: 4,
+        children: [{ id: open.id, deckCount: 1 }],
+      });
+      expect(seen.body.children).toHaveLength(1);
+      await call(bob, 'get', `/folders/${hidden.id}`).expect(404);
+      // A public folder inside a private one opens on its own, without the private ancestors.
+      const lone = await call(bob, 'get', `/folders/${inHidden.id}`).expect(
+        200,
+      );
+      expect(lone.body.breadcrumb).toEqual([]);
+      const child = await call(bob, 'get', `/folders/${open.id}`).expect(200);
+      expect(child.body.breadcrumb).toEqual([{ id: top.id, title: 'Top' }]);
+
+      // The community lists the top of each public branch only.
+      const listed = await call(bob, 'get', '/community/folders').expect(200);
+      expect(titles(listed.body).sort()).toEqual(['Inside hidden', 'Top']);
+      expect(listed.body.total).toBe(2);
+      const searched = await call(
+        bob,
+        'get',
+        '/community/folders?q=open',
+      ).expect(200);
+      expect(searched.body.total).toBe(0);
+    });
+
+    it('clones the whole visible tree, all private, at the top level', async () => {
+      const top = await folder({ title: 'Top', visibility: 'PUBLIC' });
+      const open = await sub(top, 'Open', { visibility: 'UNLISTED' });
+      const deeper = await sub(open, 'Deeper', { visibility: 'PUBLIC' });
+      const hidden = await sub(top, 'Hidden');
+      await addCards(
+        (await deck({ title: 'd', folderId: deeper.id, visibility: 'PUBLIC' }))
+          .id,
+        2,
+      );
+      await deck({ title: 'secret', folderId: deeper.id });
+      await deck({ folderId: hidden.id, visibility: 'PUBLIC' });
+      const into = await folder({ title: 'Mine' }, bob);
+
+      const copy = await call(bob, 'post', `/folders/${top.id}/clone`).expect(
+        201,
+      );
+      expect(copy.body).toMatchObject({
+        title: 'Top',
+        parentId: null,
+        visibility: 'PRIVATE',
+        isOwner: true,
+        deckCount: 1,
+        cardCount: 2,
+        children: [{ title: 'Open', visibility: 'PRIVATE', childCount: 1 }],
+      });
+      const tree = await call(bob, 'get', '/folders/tree').expect(200);
+      expect(tree.body.folders).toMatchObject([
+        { id: into.id, children: [] },
+        {
+          id: copy.body.id,
+          children: [
+            {
+              title: 'Open',
+              children: [
+                {
+                  title: 'Deeper',
+                  visibility: 'PRIVATE',
+                  decks: [{ title: 'd', cardCount: 2, visibility: 'PRIVATE' }],
+                },
+              ],
+            },
+          ],
+        },
+      ]);
+      expect(
+        await t.prisma.folder.count({ where: { ownerId: bob.userId } }),
+      ).toBe(4);
+
+      // The owner copies everything, private parts included.
+      const own = await call(alice, 'post', `/folders/${top.id}/clone`).expect(
+        201,
+      );
+      expect(own.body).toMatchObject({ deckCount: 3, childCount: 2 });
+    });
+
+    it('counts every copied folder against the limit', async () => {
+      const top = await folder({ title: 'Top', visibility: 'PUBLIC' });
+      await sub(top, 'Child', { visibility: 'PUBLIC' });
+      await t.prisma.folder.createMany({
+        data: Array.from({ length: 199 }, (_, i) => ({
+          ownerId: bob.userId,
+          title: `f${i}`,
+        })),
+      });
+      const res = await call(bob, 'post', `/folders/${top.id}/clone`).expect(
+        422,
+      );
+      expect(res.body.code).toBe('FOLDER_LIMIT');
+      expect(
+        await t.prisma.folder.count({ where: { ownerId: bob.userId } }),
+      ).toBe(199);
     });
   });
 

@@ -7,5 +7,6 @@ import { FoldersService } from './folders.service.js';
   imports: [DecksModule],
   controllers: [FoldersController],
   providers: [FoldersService],
+  exports: [FoldersService],
 })
 export class FoldersModule {}
