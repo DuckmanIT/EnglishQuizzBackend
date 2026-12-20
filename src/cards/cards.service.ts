@@ -278,6 +278,59 @@ export class CardsService {
     ]);
   }
 
+  /** Deletes cards of the caller's decks; every card must be editable, or nothing is deleted. */
+  async removeMany(
+    user: AuthUser,
+    cardIds: string[],
+  ): Promise<{ deleted: number }> {
+    const ids = [...new Set(cardIds)];
+    const cards = await this.prisma.card.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, deckId: true, deck: true },
+    });
+    if (
+      cards.length !== ids.length ||
+      cards.some(({ deck }) => !canRead(user, deck))
+    ) {
+      throw new NotFoundException({
+        code: 'CARD_NOT_FOUND',
+        message: 'Card not found',
+      });
+    }
+    if (cards.some(({ deck }) => !canEdit(user, deck))) {
+      throw new ForbiddenException({
+        code: 'DECK_FORBIDDEN',
+        message: 'Only the owner can change this deck; clone it to edit a copy',
+      });
+    }
+    const perDeck = new Map<string, number>();
+    for (const { deckId } of cards) {
+      perDeck.set(deckId, (perDeck.get(deckId) ?? 0) + 1);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.card.deleteMany({
+        where: { id: { in: ids } },
+      });
+      if (count !== ids.length) {
+        // Some were deleted meanwhile: recount those decks instead of guessing.
+        for (const deckId of perDeck.keys()) {
+          await tx.deck.update({
+            where: { id: deckId },
+            data: { cardCount: await tx.card.count({ where: { deckId } }) },
+          });
+        }
+      } else {
+        for (const [deckId, removed] of perDeck) {
+          await tx.deck.update({
+            where: { id: deckId },
+            data: { cardCount: { decrement: removed } },
+          });
+        }
+      }
+      return { deleted: count };
+    });
+  }
+
   /** Appends cards at the end of the deck and keeps Deck.cardCount in sync. */
   private async append(
     deckId: string,
@@ -387,6 +440,7 @@ export function toWordDto(
     ...toCardDto(card),
     progress: progress ? toProgressDto(progress) : null,
     deckTitle: card.deck.title,
+    deckIcon: card.deck.icon,
     isOwner: canEdit(user, card.deck),
     isMastered: progress?.srsLevel === MASTERED_LEVEL,
     isLearned,

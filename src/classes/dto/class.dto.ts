@@ -15,6 +15,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { trim } from '../../common/validation.js';
+import { DeckDto } from '../../decks/dto/deck.dto.js';
+import { FolderDetailDto } from '../../folders/dto/folder.dto.js';
+import { ClassResourceType } from '../../generated/prisma/enums.js';
 import { PublicUserDto } from '../../users/public-user.js';
 
 /** A full ISO 8601 instant; without a time zone the deadline would depend on the server's clock. */
@@ -115,6 +118,9 @@ export class ClassDto {
   @ApiProperty()
   assignmentCount: number;
 
+  @ApiProperty({ description: 'Shared folders and decks (resources)' })
+  resourceCount: number;
+
   @ApiProperty({
     type: String,
     nullable: true,
@@ -201,6 +207,14 @@ export class AssignmentDto {
   title: string | null;
 
   @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "The deck's icon (DeckIcon); null for a path or the default book",
+  })
+  deckIcon: string | null;
+
+  @ApiProperty({
     description: 'False once the deck is private: the class cannot study it',
   })
   isAvailable: boolean;
@@ -222,7 +236,113 @@ export class AssignmentDto {
   myProgress: AssignmentProgressDto | null;
 }
 
+export class CreateResourceDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'One of my folders (with everything below it). Send exactly one of folderId, deckId, pathDeckId',
+  })
+  @IsOptional()
+  @IsUUID()
+  folderId?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', description: 'One of my decks' })
+  @IsOptional()
+  @IsUUID()
+  deckId?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'A deck of the learning path pathSlug',
+  })
+  @IsOptional()
+  @IsUUID()
+  pathDeckId?: string;
+
+  @ApiPropertyOptional({ description: 'Required with pathDeckId' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  pathSlug?: string;
+
+  @ApiPropertyOptional({ type: String, maxLength: 500, nullable: true })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(500)
+  note?: string | null;
+}
+
+export class ClassResourceDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ enum: ClassResourceType, enumName: 'ClassResourceType' })
+  type: ClassResourceType;
+
+  @ApiProperty()
+  title: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Deck icon (DeckIcon); null for a folder or the default book',
+  })
+  icon: string | null;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  folderId: string | null;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  deckId: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'PATH_DECK only' })
+  pathSlug: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'PATH_DECK only' })
+  pathTitle: string | null;
+
+  @ApiProperty({
+    description: 'FOLDER: decks in it and in every subfolder; otherwise 1',
+  })
+  deckCount: number;
+
+  @ApiProperty()
+  cardCount: number;
+
+  @ApiProperty({ type: String, nullable: true })
+  note: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt: Date;
+}
+
+export class CopyResourceResultDto {
+  @ApiProperty({ enum: ClassResourceType, enumName: 'ClassResourceType' })
+  type: ClassResourceType;
+
+  @ApiProperty({
+    type: DeckDto,
+    nullable: true,
+    description: 'The new private deck (DECK, PATH_DECK)',
+  })
+  deck: DeckDto | null;
+
+  @ApiProperty({
+    type: FolderDetailDto,
+    nullable: true,
+    description: 'The new private folder, at my top level (FOLDER)',
+  })
+  folder: FolderDetailDto | null;
+}
+
 export class ClassDetailDto extends ClassDto {
+  @ApiProperty({
+    type: [ClassResourceDto],
+    description: 'Newest first',
+  })
+  resources: ClassResourceDto[];
+
   @ApiProperty({ type: [ClassMemberDto], description: 'The owner comes first' })
   members: ClassMemberDto[];
 

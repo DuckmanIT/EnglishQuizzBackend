@@ -310,6 +310,13 @@ export class WordDto extends CardListItemDto {
   @ApiProperty()
   deckTitle: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The deck's icon (DeckIcon); null = the default book",
+  })
+  deckIcon: string | null;
+
   @ApiProperty({ description: 'Whether the caller may edit the card' })
   isOwner: boolean;
 
@@ -420,6 +427,26 @@ export class SetLearnedDto {
   @ValidateNested({ each: true })
   @Type(() => LearnedItemDto)
   items: LearnedItemDto[];
+}
+
+export class BulkDeleteCardsDto {
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    minItems: 1,
+    maxItems: 500,
+    description: 'Repeats are ignored',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  cardIds: string[];
+}
+
+export class BulkDeleteCardsResultDto {
+  @ApiProperty({ description: 'Distinct cards deleted' })
+  deleted: number;
 }
 
 export class SetLearnedResultDto {

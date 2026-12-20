@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsBoolean, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { PublicUserDto } from '../../users/public-user.js';
 import { PATH_GROUP_IDS } from '../path-groups.js';
 
 export class ListPathsQueryDto {
@@ -118,4 +119,60 @@ export class PathDeckDto extends PathProgressDto {
 export class PathDetailDto extends PathDto {
   @ApiProperty({ type: [PathDeckDto] })
   decks: PathDeckDto[];
+}
+
+export class PathLeaderboardQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit: number = 100;
+}
+
+export class PathLeaderboardRowDto {
+  @ApiProperty({
+    description:
+      'By masteredCount, then studiedCount; equal on both share a rank: 1, 2, 2, 4',
+  })
+  rank: number;
+
+  @ApiProperty({ type: PublicUserDto })
+  user: PublicUserDto;
+
+  @ApiProperty({ description: 'Cards of the path at SRS level 5' })
+  masteredCount: number;
+
+  @ApiProperty({ description: 'Cards of the path studied at least once' })
+  studiedCount: number;
+
+  @ApiProperty({
+    minimum: 0,
+    maximum: 100,
+    description: 'masteredCount / cardCount, rounded down',
+  })
+  progressPercent: number;
+
+  @ApiProperty()
+  isMe: boolean;
+}
+
+export class PathLeaderboardDto {
+  @ApiProperty({ description: 'Cards in the whole path' })
+  cardCount: number;
+
+  @ApiProperty({
+    type: [PathLeaderboardRowDto],
+    description:
+      'At most limit people who studied at least one card of the path',
+  })
+  items: PathLeaderboardRowDto[];
+
+  @ApiProperty({
+    type: PathLeaderboardRowDto,
+    description:
+      'The caller, always; last when they have not studied the path yet',
+  })
+  me: PathLeaderboardRowDto;
 }

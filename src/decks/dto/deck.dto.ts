@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUrl,
@@ -15,6 +16,7 @@ import { PaginationQueryDto } from '../../common/pagination.js';
 import { IsOptionalNotNull, LANG_CODE, trim } from '../../common/validation.js';
 import { DeckSource, Visibility } from '../../generated/prisma/enums.js';
 import { PublicUserDto } from '../../users/public-user.js';
+import { DECK_ICONS } from '../deck-icons.js';
 
 export class CreateDeckDto {
   @ApiProperty({
@@ -69,6 +71,16 @@ export class CreateDeckDto {
   @IsOptional()
   @IsUrl({ protocols: ['https'], require_protocol: true })
   coverUrl?: string;
+
+  @ApiPropertyOptional({
+    enum: DECK_ICONS,
+    enumName: 'DeckIcon',
+    nullable: true,
+    description: 'null = no icon chosen (the default book)',
+  })
+  @IsOptional()
+  @IsIn(DECK_ICONS)
+  icon?: string | null;
 }
 
 export class UpdateDeckDto extends PartialType(CreateDeckDto, {
@@ -133,6 +145,14 @@ export class DeckDto {
 
   @ApiProperty({ type: String, nullable: true })
   coverUrl: string | null;
+
+  @ApiProperty({
+    enum: DECK_ICONS,
+    enumName: 'DeckIcon',
+    nullable: true,
+    description: 'null = no icon chosen: show the default book',
+  })
+  icon: string | null;
 
   @ApiProperty()
   cardCount: number;

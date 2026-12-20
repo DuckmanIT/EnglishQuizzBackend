@@ -121,6 +121,7 @@ describe('Words across decks and card notes (e2e)', () => {
         id: deck.cards[0].id,
         deckId: deck.id,
         deckTitle: 'Mine',
+        deckIcon: null,
         isOwner: true,
         isMastered: true,
         isLearned: false,

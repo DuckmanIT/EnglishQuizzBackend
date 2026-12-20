@@ -154,6 +154,10 @@ model User {
   // Equipped shop items: ids from src/shop/catalogue.ts. null = none.
   avatarId      String?
   backgroundId  String?
+  correctMemeId String? // shown after a right answer
+  wrongMemeId   String? // shown after a wrong answer
+  wrongSoundId  String? // played on a wrong answer
+  typingSoundId String? // played on each key in the typed modes
   shopPurchases ShopPurchase[]
 
   ownedClasses     Classroom[]
@@ -222,6 +226,8 @@ model Folder {
   children Folder[] @relation("FolderTree")
   decks    Deck[]
 
+  classResources ClassResource[]
+
   @@index([ownerId])
   @@index([parentId])
   @@index([visibility])
@@ -251,6 +257,7 @@ model Deck {
   source      DeckSource @default(USER)
   visibility  Visibility @default(PRIVATE)
   coverUrl    String?
+  icon        String? // one of DECK_ICONS (src/decks/deck-icons.ts); null = the default book icon
   cardCount   Int        @default(0)
   publishedAt DateTime? // last time it became PUBLIC
   createdAt   DateTime   @default(now())
@@ -265,6 +272,7 @@ model Deck {
   studySessions StudySession[]
 
   classAssignments ClassAssignment[]
+  classResources   ClassResource[]
 
   @@index([ownerId])
   @@index([folderId])
@@ -470,6 +478,7 @@ model LearningPath {
   studySessions StudySession[]
 
   classAssignments ClassAssignment[]
+  classResources   ClassResource[]
 
   @@index([language, level])
 }
@@ -579,6 +588,7 @@ model Classroom {
   owner       User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   members     ClassMember[]
   assignments ClassAssignment[]
+  resources   ClassResource[]
 
   @@index([ownerId])
 }
@@ -612,6 +622,36 @@ model ClassAssignment {
 
   @@unique([classId, deckId])
   @@unique([classId, pathId])
+  @@index([deckId])
+  @@index([pathId])
+}
+
+enum ClassResourceType {
+  FOLDER
+  DECK
+  PATH_DECK
+}
+
+// Vocabulary the class owner shares for members to copy: one of their folders, one of their decks,
+// or a deck of a learning path. FOLDER sets folderId; DECK sets deckId; PATH_DECK sets deckId and pathId.
+model ClassResource {
+  id        String            @id @default(uuid()) @db.Uuid
+  classId   String            @db.Uuid
+  type      ClassResourceType
+  folderId  String?           @db.Uuid
+  deckId    String?           @db.Uuid
+  pathId    String?           @db.Uuid
+  note      String?
+  createdAt DateTime          @default(now())
+
+  classroom Classroom     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  folder    Folder?       @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  deck      Deck?         @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  path      LearningPath? @relation(fields: [pathId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, folderId])
+  @@unique([classId, deckId])
+  @@index([folderId])
   @@index([deckId])
   @@index([pathId])
 }

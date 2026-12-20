@@ -1,12 +1,16 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import type { LearningPath } from '../generated/prisma/client.js';
+import { rank } from '../leaderboard/ranking.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { userGone } from '../users/users.service.js';
+import { publicUserSelect, toPublicUser } from '../users/public-user.js';
 import { dueSql, MASTERED_LEVEL } from '../study/srs.js';
 import type {
   ListPathsQueryDto,
   PathDetailDto,
   PathDto,
+  PathLeaderboardDto,
   PathListDto,
   PathProgressDto,
 } from './dto/path.dto.js';
@@ -84,6 +88,70 @@ export class PathsService {
         description: deck.description,
         ...toProgress(deck),
       })),
+    };
+  }
+
+  /** Everyone who studied the path, by how much of it they mastered (TOP limit). */
+  async leaderboard(
+    user: AuthUser,
+    slug: string,
+    limit: number,
+  ): Promise<PathLeaderboardDto> {
+    const pathId = await this.pathId(slug);
+    const [[{ cardCount }], counts] = await Promise.all([
+      this.prisma.$queryRaw<{ cardCount: number }[]>`
+        SELECT COUNT(c.id)::int AS "cardCount"
+        FROM "PathItem" pi JOIN "Card" c ON c."deckId" = pi."deckId"
+        WHERE pi."pathId" = ${pathId}::uuid`,
+      this.prisma.$queryRaw<
+        { userId: string; studiedCount: number; masteredCount: number }[]
+      >`
+        SELECT cp."userId",
+          COUNT(*)::int AS "studiedCount",
+          COUNT(*) FILTER (WHERE cp."srsLevel" = ${MASTERED_LEVEL})::int AS "masteredCount"
+        FROM "PathItem" pi
+        JOIN "Card" c ON c."deckId" = pi."deckId"
+        JOIN "CardProgress" cp ON cp."cardId" = c.id
+        WHERE pi."pathId" = ${pathId}::uuid
+        GROUP BY cp."userId"`,
+    ]);
+    const byUser = new Map(counts.map((row) => [row.userId, row]));
+    const ids = [...new Set([...byUser.keys(), user.id])];
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: publicUserSelect,
+      orderBy: [{ displayName: 'asc' }, { id: 'asc' }], // the order within a tie
+    });
+    if (!users.some(({ id }) => id === user.id)) throw userGone();
+    // One number orders by mastered, then studied: studied never exceeds the path's card count.
+    const scale = cardCount + 1;
+    const rows = rank(
+      users
+        .map((profile) => {
+          const { masteredCount = 0, studiedCount = 0 } =
+            byUser.get(profile.id) ?? {};
+          return {
+            profile,
+            masteredCount,
+            studiedCount,
+            value: masteredCount * scale + studiedCount,
+          };
+        })
+        .sort((a, b) => b.value - a.value),
+    ).map(({ profile, masteredCount, studiedCount, rank }) => ({
+      rank,
+      user: toPublicUser(profile),
+      masteredCount,
+      studiedCount,
+      progressPercent: cardCount
+        ? Math.floor((masteredCount / cardCount) * 100)
+        : 0,
+      isMe: profile.id === user.id,
+    }));
+    return {
+      cardCount,
+      items: rows.filter((row) => row.studiedCount > 0).slice(0, limit),
+      me: rows.find((row) => row.isMe)!,
     };
   }
 

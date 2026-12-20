@@ -136,7 +136,7 @@ describe('Shop (e2e)', () => {
       const res = await api('get', '/shop').expect(200);
       expect(res.body.coinBalance).toBe(0);
       expect(res.body.streakShield).toBeNull();
-      expect(res.body.items).toHaveLength(28);
+      expect(res.body.items).toHaveLength(40);
       expect(item(res, 'avatar-cactus')).toEqual({
         id: 'avatar-cactus',
         type: 'AVATAR',

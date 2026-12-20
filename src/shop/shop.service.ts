@@ -13,6 +13,8 @@ import { StudyCalendarService } from '../stats/study-calendar.service.js';
 import { userGone } from '../users/users.service.js';
 import {
   CATALOGUE,
+  EQUIPMENT_FIELDS,
+  EQUIPMENT_SLOTS,
   findShopItem,
   type ShopItem,
   type ShopItemType,
@@ -36,6 +38,10 @@ export class ShopService {
         coinBalance: true,
         avatarId: true,
         backgroundId: true,
+        correctMemeId: true,
+        wrongMemeId: true,
+        wrongSoundId: true,
+        typingSoundId: true,
         shopPurchases: { select: { itemId: true } },
       },
     });
@@ -44,6 +50,15 @@ export class ShopService {
     const { today, shields } = await this.calendar.forUser(user.id, now, db);
     const shield = activeShield(shields, today);
     const bought = new Set(profile.shopPurchases.map(({ itemId }) => itemId));
+    const equipment: ShopDto['equipment'] = {
+      avatarId: profile.avatarId,
+      backgroundId: profile.backgroundId,
+      correctMemeId: profile.correctMemeId,
+      wrongMemeId: profile.wrongMemeId,
+      wrongSoundId: profile.wrongSoundId,
+      typingSoundId: profile.typingSoundId,
+    };
+    const equipped = new Set(Object.values(equipment));
 
     return {
       coinBalance: profile.coinBalance,
@@ -53,12 +68,12 @@ export class ShopService {
           item.type === 'STREAK_SHIELD'
             ? shield !== undefined
             : item.price === 0 || bought.has(item.id),
-        isEquipped:
-          item.id === profile.avatarId || item.id === profile.backgroundId,
+        isEquipped: equipped.has(item.id),
       })),
       streakShield: shield
         ? { startsOn: shield.startsOn, endsOn: shield.endsOn }
         : null,
+      equipment,
     };
   }
 
@@ -111,11 +126,15 @@ export class ShopService {
 
   async equip(user: AuthUser, dto: UpdateEquipmentDto): Promise<ShopDto> {
     const shop = await this.get(user);
-    if (dto.avatarId) this.checkSlot(shop, dto.avatarId, 'AVATAR');
-    if (dto.backgroundId) this.checkSlot(shop, dto.backgroundId, 'BACKGROUND');
+    for (const field of EQUIPMENT_FIELDS) {
+      const itemId = dto[field];
+      if (itemId) this.checkSlot(shop, itemId, EQUIPMENT_SLOTS[field]);
+    }
     await this.prisma.user.updateMany({
       where: { id: user.id },
-      data: { avatarId: dto.avatarId, backgroundId: dto.backgroundId },
+      data: Object.fromEntries(
+        EQUIPMENT_FIELDS.map((field) => [field, dto[field]]),
+      ),
     });
     return this.get(user);
   }

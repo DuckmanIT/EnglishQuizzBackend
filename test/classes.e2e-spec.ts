@@ -160,6 +160,7 @@ describe('Classes (e2e)', () => {
         isOwner: true,
         memberCount: 1,
         assignmentCount: 0,
+        resourceCount: 0,
         joinCode: expect.stringMatching(/^[A-Z0-9]{8}$/),
         createdAt: expect.any(String),
         members: [
@@ -170,6 +171,7 @@ describe('Classes (e2e)', () => {
           },
         ],
         assignments: [],
+        resources: [],
       });
     });
 
@@ -569,6 +571,7 @@ describe('Classes (e2e)', () => {
         pathId: null,
         pathSlug: null,
         title: 'Words',
+        deckIcon: null,
         isAvailable: true,
         note: 'Học kỹ',
         dueAt: '2030-01-05T16:59:59.000Z',

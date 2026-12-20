@@ -2,8 +2,24 @@ export const SHOP_ITEM_TYPES = [
   'AVATAR',
   'BACKGROUND',
   'STREAK_SHIELD',
+  'CORRECT_MEME',
+  'WRONG_MEME',
+  'WRONG_SOUND',
+  'TYPING_SOUND',
 ] as const;
 export type ShopItemType = (typeof SHOP_ITEM_TYPES)[number];
+
+/** The User column that holds the equipped item of each slot. */
+export const EQUIPMENT_SLOTS = {
+  avatarId: 'AVATAR',
+  backgroundId: 'BACKGROUND',
+  correctMemeId: 'CORRECT_MEME',
+  wrongMemeId: 'WRONG_MEME',
+  wrongSoundId: 'WRONG_SOUND',
+  typingSoundId: 'TYPING_SOUND',
+} as const satisfies Record<string, ShopItemType>;
+export type EquipmentSlot = keyof typeof EQUIPMENT_SLOTS;
+export const EQUIPMENT_FIELDS = Object.keys(EQUIPMENT_SLOTS) as EquipmentSlot[];
 
 export interface ShopItem {
   id: string;
@@ -51,6 +67,35 @@ const BACKGROUNDS: typeof AVATARS = [
   ['bg-lanterns', 200, 'Đèn Trời Đêm Hội', 'Thả một điều ước lên thật cao.'],
 ];
 
+// Effects: the frontend draws the memes (its own SVG, several per item) and synthesizes the sounds.
+// prettier-ignore
+const CORRECT_MEMES: typeof AVATARS = [
+  ['meme-correct-thumbs', 150, 'Ngón Cái Thần Tốc', 'Một ngón cái giơ lên mỗi khi bạn trả lời đúng.'],
+  ['meme-correct-confetti', 200, 'Pháo Giấy Ăn Mừng', 'Đúng một câu, bung một chùm pháo giấy.'],
+  ['meme-correct-cat', 250, 'Mèo Gật Gù', 'Chú mèo gật đầu khen: chuẩn rồi đấy!'],
+];
+
+// prettier-ignore
+const WRONG_MEMES: typeof AVATARS = [
+  ['meme-wrong-oops', 150, 'Úi Giời Ơi', 'Sai một chút thôi, cười cái rồi làm lại.'],
+  ['meme-wrong-duck', 200, 'Vịt Bối Rối', 'Chú vịt ngơ ngác cùng bạn sau câu trả lời sai.'],
+  ['meme-wrong-sweat', 250, 'Giọt Mồ Hôi Hột', 'Toát mồ hôi, nhưng lần sau sẽ nhớ.'],
+];
+
+// prettier-ignore
+const WRONG_SOUNDS: typeof AVATARS = [
+  ['sound-wrong-boing', 80, 'Lò Xo Boing', 'Một tiếng boing vui tai khi trả lời sai.'],
+  ['sound-wrong-trombone', 120, 'Kèn Xìu', 'Tiếng kèn xìu xuống, buồn mà buồn cười.'],
+  ['sound-wrong-buzz', 120, 'Còi Bíp Bíp', 'Hai tiếng bíp ngắn báo câu chưa đúng.'],
+];
+
+// prettier-ignore
+const TYPING_SOUNDS: typeof AVATARS = [
+  ['sound-typing-typewriter', 80, 'Máy Đánh Chữ', 'Lạch cạch như gõ máy chữ ngày xưa.'],
+  ['sound-typing-bubble', 100, 'Bong Bóng Nước', 'Mỗi phím gõ là một bong bóng vỡ tách.'],
+  ['sound-typing-wood', 100, 'Mõ Gỗ', 'Tiếng gõ gỗ nhẹ, đều tay.'],
+];
+
 const toItems = (type: ShopItemType, rows: typeof AVATARS): ShopItem[] =>
   rows.map(([id, price, name, description]) => ({
     id,
@@ -75,6 +120,10 @@ export const CATALOGUE: readonly ShopItem[] = [
   ]),
   ...toItems('AVATAR', AVATARS),
   ...toItems('BACKGROUND', BACKGROUNDS),
+  ...toItems('CORRECT_MEME', CORRECT_MEMES),
+  ...toItems('WRONG_MEME', WRONG_MEMES),
+  ...toItems('WRONG_SOUND', WRONG_SOUNDS),
+  ...toItems('TYPING_SOUND', TYPING_SOUNDS),
 ];
 
 export const findShopItem = (id: string): ShopItem | undefined =>

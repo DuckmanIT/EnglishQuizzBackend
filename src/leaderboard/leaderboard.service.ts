@@ -12,7 +12,6 @@ import type {
 } from './dto/leaderboard.dto.js';
 import { rank } from './ranking.js';
 
-const MAX_ROWS = 50;
 /** Shorter sessions don't count, so the board can't be climbed one word at a time. */
 const MIN_QUESTIONS = 5;
 
@@ -25,7 +24,7 @@ export class LeaderboardService {
 
   async get(
     me: AuthUser,
-    { metric, period }: LeaderboardQueryDto,
+    { metric, period, limit }: LeaderboardQueryDto,
   ): Promise<LeaderboardDto> {
     const now = new Date();
     const caller = await this.prisma.user.findUnique({
@@ -34,12 +33,14 @@ export class LeaderboardService {
     });
     if (!caller) throw userGone();
     const weekStart =
-      period === 'week' ? startOfWeek(localDate(now, caller.timezone)) : null;
+      period === 'week' && metric !== 'currentStreak'
+        ? startOfWeek(localDate(now, caller.timezone))
+        : null;
 
     const values =
       metric === 'sessions'
         ? await this.sessionCounts(weekStart, caller.timezone)
-        : await this.longestStreaks(now, weekStart);
+        : await this.streaks(now, weekStart, metric === 'currentStreak');
     const users = await this.prisma.user.findMany({
       select: publicUserSelect,
       orderBy: [{ displayName: 'asc' }, { id: 'asc' }], // the order within a tie
@@ -51,19 +52,17 @@ export class LeaderboardService {
         .sort((a, b) => b.value - a.value),
     );
 
-    return {
-      metric,
-      period,
-      weekStart,
-      items: rows
-        .filter(({ user }, i) => i < MAX_ROWS || user.id === me.id)
-        .map((row) => ({
-          rank: row.rank,
-          user: toPublicUser(row.user),
-          value: row.value,
-          isMe: row.user.id === me.id,
-        })),
-    };
+    const items = rows
+      .filter(({ user }, i) => i < limit || user.id === me.id)
+      .map((row) => ({
+        rank: row.rank,
+        user: toPublicUser(row.user),
+        value: row.value,
+        isMe: row.user.id === me.id,
+      }));
+    const mine = items.find((row) => row.isMe);
+    if (!mine) throw userGone();
+    return { metric, period, weekStart, items, me: mine };
   }
 
   private async sessionCounts(
@@ -87,9 +86,10 @@ export class LeaderboardService {
   }
 
   /** Each user's days are in their own time zone, so the board agrees with their own statistics. */
-  private async longestStreaks(
+  private async streaks(
     now: Date,
     weekStart: string | null,
+    current: boolean,
   ): Promise<Map<string, number>> {
     const calendars = await this.calendar.forEveryone(now);
     const inPeriod = (day: string) =>
@@ -97,11 +97,13 @@ export class LeaderboardService {
     return new Map(
       [...calendars].map(([userId, { today, studyDays, shieldedDays }]) => [
         userId,
-        computeStreaks(
-          studyDays.filter(inPeriod),
-          today,
-          shieldedDays.filter(inPeriod),
-        ).longest,
+        current
+          ? computeStreaks(studyDays, today, shieldedDays).current
+          : computeStreaks(
+              studyDays.filter(inPeriod),
+              today,
+              shieldedDays.filter(inPeriod),
+            ).longest,
       ]),
     );
   }
