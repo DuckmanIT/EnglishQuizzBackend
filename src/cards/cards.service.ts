@@ -25,8 +25,13 @@ import type {
   Prisma,
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MATURE_INTERVAL_DAYS } from '../stats/stats.service.js';
-import { studiedDeck } from '../study/deck-scope.js';
+import { readableDeck, studiedDeck } from '../study/deck-scope.js';
+import {
+  dueWhere,
+  legacySchedule,
+  MASTERED_LEVEL,
+  NEVER_DUE,
+} from '../study/srs.js';
 import { toCardCsv } from './card-export.js';
 import { CardImportParseError, parseCardImport } from './card-import.js';
 import type {
@@ -79,26 +84,28 @@ export class CardsService {
     ]);
 
     // Progress is per user: only the caller's rows, only for this page of cards.
-    const progress = await this.prisma.cardProgress.findMany({
-      where: { userId: user.id, cardId: { in: cards.map((card) => card.id) } },
-      select: {
-        cardId: true,
-        state: true,
-        due: true,
-        lastReview: true,
-        reps: true,
-        lapses: true,
-      },
-    });
-    const byCard = new Map(
-      progress.map(({ cardId, ...rest }) => [cardId, rest]),
-    );
+    const ids = cards.map((card) => card.id);
+    const [progress, learned] = await Promise.all([
+      this.prisma.cardProgress.findMany({
+        where: { userId: user.id, cardId: { in: ids } },
+      }),
+      this.prisma.learnedCard.findMany({
+        where: { userId: user.id, cardId: { in: ids } },
+        select: { cardId: true },
+      }),
+    ]);
+    const byCard = new Map(progress.map((row) => [row.cardId, row]));
+    const learnedIds = new Set(learned.map(({ cardId }) => cardId));
 
     return {
-      items: cards.map((card) => ({
-        ...toCardDto(card),
-        progress: byCard.get(card.id) ?? null,
-      })),
+      items: cards.map((card) => {
+        const row = byCard.get(card.id);
+        return {
+          ...toCardDto(card),
+          progress: row ? toProgressDto(row) : null,
+          isLearned: learnedIds.has(card.id),
+        };
+      }),
       page: query.page,
       pageSize: query.pageSize,
       total,
@@ -124,7 +131,11 @@ export class CardsService {
     const [cards, total, inScope, mastered] = await this.prisma.$transaction([
       this.prisma.card.findMany({
         where,
-        include: { deck: true, progress: { where: { userId: user.id } } },
+        include: {
+          deck: true,
+          progress: { where: { userId: user.id } },
+          learned: { where: { userId: user.id } },
+        },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         ...paginationArgs(query),
       }),
@@ -136,14 +147,47 @@ export class CardsService {
     ]);
 
     return {
-      items: cards.map(({ progress: [progress], ...card }) =>
-        toWordDto(user, card, progress),
+      items: cards.map(({ progress: [progress], learned, ...card }) =>
+        toWordDto(user, card, progress, learned.length > 0),
       ),
       page: query.page,
       pageSize: query.pageSize,
       total,
       counts: { total: inScope, mastered },
     };
+  }
+
+  /** Marks words as learned or not; every card must be readable, or nothing changes. */
+  async setLearned(
+    user: AuthUser,
+    items: { cardId: string; isLearned: boolean }[],
+  ): Promise<{ updated: number }> {
+    const ids = [...new Set(items.map(({ cardId }) => cardId))];
+    const readable = await this.prisma.card.count({
+      where: { id: { in: ids }, deck: readableDeck(user.id) },
+    });
+    if (readable !== ids.length) {
+      throw new NotFoundException({
+        code: 'CARD_NOT_FOUND',
+        message: 'Card not found',
+      });
+    }
+    // The last flag sent for a card wins.
+    const flags = new Map(
+      items.map(({ cardId, isLearned }) => [cardId, isLearned]),
+    );
+    const learned = ids.filter((id) => flags.get(id));
+    const unlearned = ids.filter((id) => !flags.get(id));
+    await this.prisma.$transaction([
+      this.prisma.learnedCard.createMany({
+        data: learned.map((cardId) => ({ userId: user.id, cardId })),
+        skipDuplicates: true,
+      }),
+      this.prisma.learnedCard.deleteMany({
+        where: { userId: user.id, cardId: { in: unlearned } },
+      }),
+    ]);
+    return { updated: ids.length };
   }
 
   /** The whole deck as CSV, ready to be imported again with a header row. */
@@ -301,13 +345,9 @@ function statusWhere(
 ): Prisma.CardWhereInput {
   const mastered: Prisma.CardProgressWhereInput = {
     userId,
-    state: 'REVIEW',
-    scheduledDays: { gte: MATURE_INTERVAL_DAYS },
+    srsLevel: MASTERED_LEVEL,
   };
-  const studied: Prisma.CardProgressWhereInput = {
-    userId,
-    state: { not: 'NEW' },
-  };
+  const studied: Prisma.CardProgressWhereInput = { userId };
   switch (status) {
     case 'all':
       return {};
@@ -316,30 +356,40 @@ function statusWhere(
     case 'unmastered':
       return { progress: { none: mastered } };
     case 'due':
-      return { progress: { some: { ...studied, due: { lte: new Date() } } } };
+      return { progress: { some: { ...studied, ...dueWhere(new Date()) } } };
     case 'new':
       return { progress: { none: studied } };
   }
 }
 
 function toProgressDto(progress: CardProgress): CardProgressDto {
-  const { state, due, lastReview, reps, lapses } = progress;
-  return { state, due, lastReview, reps, lapses };
+  const { lastReview, reps, lapses, srsLevel, nextReviewAt } = progress;
+  // The level-5 cycle only changes the deprecated scheduledDays, which this DTO doesn't have.
+  const { state, due } = legacySchedule(progress, 0);
+  return {
+    state,
+    due: due ?? NEVER_DUE,
+    lastReview,
+    reps,
+    lapses,
+    srsLevel,
+    nextReviewAt,
+  };
 }
 
 export function toWordDto(
   user: AuthUser,
   card: Card & { deck: Deck },
   progress?: CardProgress,
+  isLearned = false,
 ): WordDto {
   return {
     ...toCardDto(card),
     progress: progress ? toProgressDto(progress) : null,
     deckTitle: card.deck.title,
     isOwner: canEdit(user, card.deck),
-    isMastered:
-      progress?.state === 'REVIEW' &&
-      progress.scheduledDays >= MATURE_INTERVAL_DAYS,
+    isMastered: progress?.srsLevel === MASTERED_LEVEL,
+    isLearned,
   };
 }
 

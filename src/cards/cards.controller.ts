@@ -30,6 +30,8 @@ import { CardsService } from './cards.service.js';
 import {
   CardDto,
   CardListDto,
+  SetLearnedDto,
+  SetLearnedResultDto,
   CreateCardsDto,
   ImportCardsDto,
   ImportResultDto,
@@ -122,6 +124,21 @@ export class CardsController {
     @Body() dto: ImportCardsDto,
   ): Promise<ImportResultDto> {
     return this.cards.import(user, deckId, dto);
+  }
+
+  // Declared before cards/:id, which would otherwise take "learned" as an id.
+  @Patch('cards/learned')
+  @ApiOkResponse({
+    type: SetLearnedResultDto,
+    description:
+      'Marks words as learned ("Đã thuộc") or not; independent of the SRS level',
+  })
+  @ApiNotFoundResponse({ description: 'CARD_NOT_FOUND (nothing changed)' })
+  setLearned(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: SetLearnedDto,
+  ): Promise<SetLearnedResultDto> {
+    return this.cards.setLearned(user, dto.items);
   }
 
   @Patch('cards/:id')

@@ -70,6 +70,11 @@ const envSchema = z.object({
   AI_MAX_OUTPUT_TOKENS: emptyAsUnset(
     z.coerce.number().int().min(1000).max(20_000).default(16_000),
   ),
+
+  // Most coins study sessions can earn together in one local day.
+  DAILY_COIN_CAP: emptyAsUnset(
+    z.coerce.number().int().nonnegative().default(2000),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;

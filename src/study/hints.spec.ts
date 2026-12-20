@@ -4,6 +4,12 @@ import {
   maxLetterHints,
   maxWordHints,
   wordHint,
+  letterPositions,
+  maskedHint,
+  revealedAfter,
+  revealMore,
+  sentenceWordCount,
+  starPattern,
 } from './hints.js';
 
 describe('word hints', () => {
@@ -49,5 +55,35 @@ describe('maxLetterHints', () => {
     ['a-b c', 1],
   ])('%s: %i', (answer, max) => {
     expect(maxLetterHints(answer)).toBe(max);
+  });
+});
+
+describe('random letter hints', () => {
+  it('reveals 1, then 2, then half the letters rounded up', () => {
+    expect([1, 2, 3].map((used) => revealedAfter(used, 9))).toEqual([1, 2, 5]);
+    expect([1, 2, 3].map((used) => revealedAfter(used, 3))).toEqual([1, 2, 2]);
+    expect([1, 2, 3].map((used) => revealedAfter(used, 1))).toEqual([1, 1, 1]);
+  });
+
+  it('keeps what was shown and adds new letters, never punctuation', () => {
+    const answer = "o'clock tea";
+    const one = revealMore(answer, [], 1, () => 0);
+    expect(one).toEqual([0]);
+    const two = revealMore(answer, one, 2, () => 0.99);
+    expect(two).toHaveLength(2);
+    expect(two).toContain(0);
+    const three = revealMore(answer, two, 3);
+    expect(three).toHaveLength(5);
+    expect(three).toEqual(expect.arrayContaining(two));
+    expect(three).not.toContain(1); // the apostrophe
+    expect(three).not.toContain(7); // the space
+    expect(maskedHint(answer, [0, 2])).toBe("o'c____ ___");
+  });
+
+  it('shows sentences as stars, revealing whole words', () => {
+    expect(starPattern('I have 2 cats.')).toBe('* **** * ****.');
+    expect(starPattern('I have 2 cats.', 2)).toBe('I have * ****.');
+    expect(sentenceWordCount(' I have 2 cats. ')).toBe(4);
+    expect(letterPositions('a b')).toEqual([0, 2]);
   });
 });

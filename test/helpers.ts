@@ -8,6 +8,7 @@ import {
   type GoogleProfile,
 } from '../src/auth/google-token-verifier.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import type { CardState } from '../src/generated/prisma/enums.js';
 import { setupApp } from '../src/setup-app.js';
 
 /**
@@ -100,4 +101,31 @@ export function getCookie(
   const raw = headers.find((h) => h.startsWith(`${name}=`));
   if (!raw) return undefined;
   return { value: raw.slice(name.length + 1).split(';')[0], raw };
+}
+
+/**
+ * Fills srsLevel and nextReviewAt from FSRS-style test data, the way the srs_levels migration does:
+ * not in review → level 0; else by interval ≤ 1 / 3 / 7 / 14 days → 1–4, more → 5 (no next review).
+ */
+export function withSrs<
+  const T extends { state?: CardState; scheduledDays?: number; due?: Date },
+>(data: T): T & { srsLevel: number; nextReviewAt: Date | null } {
+  const days = data.scheduledDays ?? 0;
+  const srsLevel =
+    (data.state ?? 'NEW') !== 'REVIEW'
+      ? 0
+      : days <= 1
+        ? 1
+        : days <= 3
+          ? 2
+          : days <= 7
+            ? 3
+            : days <= 14
+              ? 4
+              : 5;
+  return {
+    ...data,
+    srsLevel,
+    nextReviewAt: srsLevel === 5 ? null : (data.due ?? new Date()),
+  };
 }

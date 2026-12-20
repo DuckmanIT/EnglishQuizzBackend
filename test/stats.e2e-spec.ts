@@ -5,6 +5,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const ALICE = { sub: 'alice', email: 'alice@example.com' };
@@ -73,13 +74,13 @@ describe('Stats (e2e)', () => {
     userId = alice.userId,
   ) =>
     t.prisma.cardProgress.create({
-      data: {
+      data: withSrs({
         userId,
         cardId,
         state: data.state ?? 'REVIEW',
         due: data.due,
         scheduledDays: data.scheduledDays ?? 1,
-      },
+      }),
     });
 
   /** A moment ago: always "today" for any time zone, except in the first second after midnight. */

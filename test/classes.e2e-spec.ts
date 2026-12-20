@@ -5,6 +5,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
@@ -115,13 +116,13 @@ describe('Classes (e2e)', () => {
     scheduledDays = 1,
   ) => {
     await t.prisma.cardProgress.create({
-      data: {
+      data: withSrs({
         userId: who.userId,
         cardId,
         state: 'REVIEW',
         scheduledDays,
         due: new Date(),
-      },
+      }),
     });
     await t.prisma.reviewLog.createMany({
       data: times.map((reviewedAt) => ({

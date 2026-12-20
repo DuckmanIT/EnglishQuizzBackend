@@ -4,6 +4,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const ALICE = { sub: 'alice', email: 'alice@example.com' };
@@ -176,24 +177,24 @@ describe('Decks & cards (e2e)', () => {
       const future = new Date(Date.now() + 86_400_000);
       await t.prisma.cardProgress.createMany({
         data: [
-          {
+          withSrs({
             userId: alice.userId,
             cardId: cards[0].id,
             state: 'LEARNING',
             due: past,
-          },
-          {
+          }),
+          withSrs({
             userId: alice.userId,
             cardId: cards[1].id,
             state: 'REVIEW',
             due: future,
-          },
-          {
+          }),
+          withSrs({
             userId: bob.userId,
             cardId: cards[2].id,
             state: 'REVIEW',
             due: past,
-          }, // not Alice's
+          }), // not Alice's
         ],
       });
 
@@ -367,15 +368,20 @@ describe('Decks & cards (e2e)', () => {
       const due = new Date('2026-12-01T00:00:00Z');
       await t.prisma.cardProgress.createMany({
         data: [
-          {
+          withSrs({
             userId: alice.userId,
             cardId: cat.id,
             state: 'REVIEW',
             due,
             reps: 4,
             lapses: 1,
-          },
-          { userId: bob.userId, cardId: dog.id, state: 'LEARNING', due },
+          }),
+          withSrs({
+            userId: bob.userId,
+            cardId: dog.id,
+            state: 'LEARNING',
+            due,
+          }),
         ],
       });
 
@@ -392,6 +398,8 @@ describe('Decks & cards (e2e)', () => {
           lastReview: null,
           reps: 4,
           lapses: 1,
+          srsLevel: 1,
+          nextReviewAt: due.toISOString(),
         },
         null, // Bob studied this one, not Alice
         null,

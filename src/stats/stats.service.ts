@@ -21,9 +21,8 @@ import type {
 } from './dto/stats.dto.js';
 import { computeStreaks, SHIELD_DAYS } from './streak.js';
 import { StudyCalendarService } from './study-calendar.service.js';
+import { dueSql, MASTERED_LEVEL } from '../study/srs.js';
 
-/** A card counts as well known once its review interval reaches this many days (Anki's "mature"). */
-export const MATURE_INTERVAL_DAYS = 21;
 const MAX_HEATMAP_DAYS = 400;
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
@@ -50,10 +49,10 @@ export class StatsService {
           { studied: bigint; learning: bigint; mature: bigint; due: bigint }[]
         >`
         SELECT
-          COUNT(*) FILTER (WHERE state <> 'NEW') AS studied,
-          COUNT(*) FILTER (WHERE state IN ('LEARNING', 'RELEARNING')) AS learning,
-          COUNT(*) FILTER (WHERE state = 'REVIEW' AND "scheduledDays" >= ${MATURE_INTERVAL_DAYS}) AS mature,
-          COUNT(*) FILTER (WHERE state <> 'NEW' AND due <= ${now}) AS due
+          COUNT(*) AS studied,
+          COUNT(*) FILTER (WHERE "srsLevel" = 0) AS learning,
+          COUNT(*) FILTER (WHERE "srsLevel" = ${MASTERED_LEVEL}) AS mature,
+          COUNT(*) FILTER (WHERE ${dueSql('CardProgress', now)}) AS due
         FROM "CardProgress" WHERE "userId" = ${user.id}::uuid`,
         // Same scope as GET /study/summary.
         this.prisma.card.count({ where: { deck: studiedDeck(user.id) } }),
@@ -214,13 +213,12 @@ export class StatsService {
     const rows = await this.prisma.$queryRaw<{ date: string; count: bigint }[]>`
       SELECT to_char(GREATEST(local_day, ${today}::date), 'YYYY-MM-DD') AS date, COUNT(*) AS count
       FROM (
-        SELECT ((cp.due AT TIME ZONE 'UTC') AT TIME ZONE ${timezone})::date AS local_day
+        SELECT ((COALESCE(cp."nextReviewAt", ${now}) AT TIME ZONE 'UTC') AT TIME ZONE ${timezone})::date AS local_day
         FROM "CardProgress" cp
         JOIN "Card" c ON c.id = cp."cardId"
         JOIN "Deck" d ON d.id = c."deckId"
         WHERE cp."userId" = ${user.id}::uuid
-          AND cp.state <> 'NEW'
-          AND cp.due < ${upper}
+          AND (cp."srsLevel" = 0 OR cp."nextReviewAt" < ${upper})
           AND (d."ownerId" = ${user.id}::uuid OR d.source = 'SYSTEM' OR d.visibility <> 'PRIVATE')
       ) due_cards
       WHERE local_day <= ${last}::date

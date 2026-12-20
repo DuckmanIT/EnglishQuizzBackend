@@ -18,6 +18,7 @@ import {
   type ListDecksQueryDto,
   type UpdateDeckDto,
 } from './dto/deck.dto.js';
+import { dueWhere } from '../study/srs.js';
 
 export const MAX_CARDS_PER_DECK = 5000;
 
@@ -216,22 +217,16 @@ export class DecksService {
       userId: user.id,
       card: { deckId: deck.id },
     };
-    const [byState, dueCount] = await this.prisma.$transaction([
-      this.prisma.cardProgress.groupBy({
-        by: ['state'],
-        where,
-        orderBy: { state: 'asc' },
-        _count: { _all: true },
-      }),
-      this.prisma.cardProgress.count({
-        where: { ...where, state: { not: 'NEW' }, due: { lte: new Date() } },
-      }),
-    ]);
-
-    const count = (state: string) =>
-      byState.find((row) => row.state === state)?._count._all ?? 0;
-    const learningCount = count('LEARNING') + count('RELEARNING');
-    const reviewCount = count('REVIEW');
+    // Learning = SRS level 0, review = levels 1–5.
+    const [learningCount, studiedCount, dueCount] =
+      await this.prisma.$transaction([
+        this.prisma.cardProgress.count({ where: { ...where, srsLevel: 0 } }),
+        this.prisma.cardProgress.count({ where }),
+        this.prisma.cardProgress.count({
+          where: { ...where, ...dueWhere(new Date()) },
+        }),
+      ]);
+    const reviewCount = studiedCount - learningCount;
     return {
       newCount: Math.max(deck.cardCount - learningCount - reviewCount, 0),
       learningCount,

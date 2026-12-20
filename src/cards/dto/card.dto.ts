@@ -223,8 +223,19 @@ export class CardProgressDto {
   @ApiProperty({ description: 'Times reviewed' })
   reps: number;
 
-  @ApiProperty({ description: 'Times forgotten after being learned' })
+  @ApiProperty({ description: 'Times answered wrong in an SRS review' })
   lapses: number;
+
+  @ApiProperty({ minimum: 0, maximum: 5, description: 'SRS level' })
+  srsLevel: number;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Next SRS review; null = learned for good',
+  })
+  nextReviewAt: Date | null;
 }
 
 export class CardListItemDto extends CardDto {
@@ -235,6 +246,9 @@ export class CardListItemDto extends CardDto {
       "The caller's study progress on this card; null if never studied",
   })
   progress: CardProgressDto | null;
+
+  @ApiProperty({ description: 'Marked as learned ("Đã thuộc") by the caller' })
+  isLearned: boolean;
 }
 
 export class CardListDto {
@@ -300,7 +314,8 @@ export class WordDto extends CardListItemDto {
   isOwner: boolean;
 
   @ApiProperty({
-    description: 'Well known: same rule as matureCards in /stats/overview',
+    description:
+      'Well known: SRS level 5, same rule as matureCards in /stats/overview',
   })
   isMastered: boolean;
 }
@@ -385,4 +400,29 @@ export class ImportResultDto {
     description: 'Rows that were skipped',
   })
   errors: ImportRowErrorDto[];
+}
+
+export class LearnedItemDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  cardId: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  isLearned: boolean;
+}
+
+export class SetLearnedDto {
+  @ApiProperty({ type: [LearnedItemDto], minItems: 1, maxItems: 500 })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => LearnedItemDto)
+  items: LearnedItemDto[];
+}
+
+export class SetLearnedResultDto {
+  @ApiProperty({ description: 'Distinct cards sent' })
+  updated: number;
 }

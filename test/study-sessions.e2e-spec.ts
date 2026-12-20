@@ -5,6 +5,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const ALICE = { sub: 'alice', email: 'alice@example.com' };
@@ -138,7 +139,7 @@ describe('Study sessions and coins (e2e)', () => {
         userId: alice.userId,
         deckId: deck.id,
         mode: 'MATCH',
-        cardIds: deck.cards.map((c) => c.id),
+        cardIds: session.questions.map((q) => q.cardId),
         completedAt: null,
         coinsEarned: null,
       });
@@ -151,6 +152,7 @@ describe('Study sessions and coins (e2e)', () => {
         id: null,
         mode: 'MIXED',
         isPractice: false,
+        isSrs: false,
         questions: [],
         leftOut: { total: 0, notDue: 0, dailyNewLimit: 0, sessionLimit: 0 },
       });
@@ -162,7 +164,7 @@ describe('Study sessions and coins (e2e)', () => {
       // The first four were studied and are due, oldest first.
       for (const [i, card] of deck.cards.slice(0, 4).entries()) {
         await t.prisma.cardProgress.create({
-          data: {
+          data: withSrs({
             userId: alice.userId,
             cardId: card.id,
             state: 'REVIEW',
@@ -172,7 +174,7 @@ describe('Study sessions and coins (e2e)', () => {
             scheduledDays: 5,
             reps: 3,
             lastReview: new Date(Date.now() - 15 * DAY),
-          },
+          }),
         });
       }
 
@@ -190,7 +192,7 @@ describe('Study sessions and coins (e2e)', () => {
       ]);
       for (const q of session.questions) {
         expect(!!q.card).toBe(q.mode === 'FLIP');
-        expect(!!q.previews).toBe(q.mode === 'FLIP');
+        expect(q.previews).toBeUndefined();
         expect(q.choices?.length).toBe(
           q.mode === 'MULTIPLE_CHOICE' ? 4 : undefined,
         );
@@ -224,8 +226,9 @@ describe('Study sessions and coins (e2e)', () => {
         session.questions.map((q) => q.mode),
       );
       const res = await complete(session.id).expect(200);
+      // 10 coins each, +2 from the 3rd in a row, +5 from the 5th.
       expect(res.body).toMatchObject({
-        coinsEarned: 20,
+        coinsEarned: 104,
         correctCount: 8,
         totalCount: 8,
       });
@@ -302,22 +305,25 @@ describe('Study sessions and coins (e2e)', () => {
     it('pays the reward and reports the score', async () => {
       const { session } = await finishedFlip(5);
       const res = await complete(session.id).expect(200);
+      // 10 + 10 + 12 + 12 + 15: 10 coins per right answer plus the streak bonus.
       expect(res.body).toEqual({
         sessionId: session.id,
-        coinsEarned: 5,
+        coinsEarned: 59,
+        coinsExpected: 59,
         coinsCapped: false,
-        coinBalance: 5,
+        dailyCapReached: false,
+        coinBalance: 59,
         correctCount: 5,
         totalCount: 5,
         score: null,
         isBestScore: false,
         completedAt: expect.stringMatching(/^\d{4}-.*Z$/),
       });
-      expect(await balance()).toBe(5);
+      expect(await balance()).toBe(59);
       expect(await t.prisma.coinTransaction.findMany()).toMatchObject([
         {
           userId: alice.userId,
-          amount: 5,
+          amount: 59,
           reason: 'STUDY_SESSION',
           sessionId: session.id,
         },
@@ -336,10 +342,10 @@ describe('Study sessions and coins (e2e)', () => {
 
       await flip(session, deck.cards[1].id).expect(200);
       const done = await complete(session.id).expect(200);
-      expect(done.body.coinsEarned).toBe(2); // ceil(5 * 2 / 5)
+      expect(done.body.coinsEarned).toBe(20);
     });
 
-    it('scores the first answer of each card and pays even when answers are wrong', async () => {
+    it('counts the first answer of each card; wrong answers earn nothing', async () => {
       const deck = await deckWith(alice.userId, 2);
       const session = await start({ deckId: deck.id, mode: 'FLIP' });
       const [a, b] = deck.cards;
@@ -352,7 +358,7 @@ describe('Study sessions and coins (e2e)', () => {
       expect(res.body).toMatchObject({
         correctCount: 1,
         totalCount: 2,
-        coinsEarned: 2,
+        coinsEarned: 10,
       });
     });
 
@@ -364,8 +370,7 @@ describe('Study sessions and coins (e2e)', () => {
       await t.prisma.card.delete({ where: { id: deck.cards[2].id } });
 
       const res = await complete(session.id).expect(200);
-      // The reward still follows the original three cards.
-      expect(res.body).toMatchObject({ totalCount: 2, coinsEarned: 3 });
+      expect(res.body).toMatchObject({ totalCount: 2, coinsEarned: 20 });
     });
 
     it('returns the stored result on a repeat, even after cards were deleted', async () => {
@@ -387,8 +392,11 @@ describe('Study sessions and coins (e2e)', () => {
         expect(res.status).toBe(200);
         expect(res.body).toEqual(results[0].body);
       }
-      expect(results[0].body).toMatchObject({ coinsEarned: 5, coinBalance: 5 });
-      expect(await balance()).toBe(5);
+      expect(results[0].body).toMatchObject({
+        coinsEarned: 59,
+        coinBalance: 59,
+      });
+      expect(await balance()).toBe(59);
       expect(await t.prisma.coinTransaction.count()).toBe(1);
     });
 
@@ -399,7 +407,7 @@ describe('Study sessions and coins (e2e)', () => {
         complete(one.session.id).expect(200),
         complete(two.session.id).expect(200),
       ]);
-      expect(await balance()).toBe(10);
+      expect(await balance()).toBe(118);
     });
 
     it("hides other users' sessions", async () => {
@@ -438,7 +446,7 @@ describe('Study sessions and coins (e2e)', () => {
         pathTitle: null,
         totalCount: 1,
         correctCount: 1,
-        coinsEarned: 1,
+        coinsEarned: 10,
         score: null,
         completedAt: last.body.completedAt,
       });
@@ -461,7 +469,7 @@ describe('Study sessions and coins (e2e)', () => {
           deckTitle: null,
           totalCount: 5,
           correctCount: 5,
-          coinsEarned: 5,
+          coinsEarned: 59,
         },
       ]);
     });

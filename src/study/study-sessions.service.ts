@@ -3,36 +3,39 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { AuthUser } from '../auth/auth-user.js';
+import type { Env } from '../config/env.js';
 import { canRead } from '../decks/decks.service.js';
 import type { Prisma, StudySession } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CompleteSessionDto,
+  CompleteSessionOptionsDto,
   SessionHistoryDto,
   SessionHistoryQueryDto,
 } from './dto/study.dto.js';
 import { startOfDayInTimeZone } from './day.js';
-import {
-  firstAnswers,
-  PRACTICE_DAILY_COINS,
-  SCORED_MODES,
-  sessionReward,
-} from './session-rules.js';
+import { firstAnswers, SCORED_MODES } from './session-rules.js';
+import { loadTally } from './session-tally.js';
 
 /** Finished sessions: the coin reward and the practice history. */
 @Injectable()
 export class StudySessionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   /**
-   * Pays out a fully answered session. With `early`, a scored game ends with the cards answered so
-   * far. Safe to repeat: later calls return the stored result.
+   * "Save & finish": pays the coins of the answers (once, within the daily limit) and saves the learned
+   * flags. With `early`, the session ends with the cards answered so far. Safe to repeat: later calls
+   * return the stored result and change nothing.
    */
   async complete(
     user: AuthUser,
     id: string,
-    { early = false }: { early?: boolean } = {},
+    { early = false, learned = [] }: CompleteSessionOptionsDto = {},
   ): Promise<CompleteSessionDto> {
     return this.prisma.$transaction(async (tx) => {
       // Claiming the row first makes a concurrent call wait here, then see count 0.
@@ -53,23 +56,25 @@ export class StudySessionsService {
         return this.toCompleteDto(tx, session, coinBalance);
       }
 
-      const endsEarly = early && SCORED_MODES.includes(session.mode);
-      const result = await this.result(tx, session, endsEarly);
-      const reward = sessionReward(
-        session.mode,
-        endsEarly ? result.totalCount : session.cardIds.length,
+      const { coins: reward, ...result } = await this.result(
+        tx,
+        session,
+        early,
       );
-      const coinsEarned = session.isPractice
-        ? Math.min(reward, await this.practiceCoinsLeft(tx, user.id))
-        : reward;
+      const coinsEarned = Math.min(
+        reward,
+        await this.dailyCoinsLeft(tx, user.id),
+      );
       const completed = await tx.studySession.update({
         where: { id },
         data: {
           ...result,
           coinsEarned,
+          coinsExpected: reward,
           coinsCapped: coinsEarned < reward,
         },
       });
+      await this.saveLearned(tx, user.id, session.cardIds, learned);
       if (coinsEarned > 0) {
         await tx.coinTransaction.create({
           data: {
@@ -111,6 +116,8 @@ export class StudySessionsService {
       sessionId: session.id,
       coinBalance,
       coinsCapped: session.coinsCapped,
+      dailyCapReached: session.coinsCapped,
+      coinsExpected: session.coinsExpected ?? result.coinsEarned,
       isBestScore,
       ...result,
     };
@@ -144,8 +151,37 @@ export class StudySessionsService {
     };
   }
 
-  /** What free practice can still earn today. Locks the user, so sessions finishing together add up. */
-  private async practiceCoinsLeft(
+  /** The learned flags of the result screen, for cards of the session only. */
+  private async saveLearned(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    cardIds: string[],
+    flags: { cardId: string; isLearned: boolean }[],
+  ): Promise<void> {
+    const inSession = new Set(cardIds);
+    const valid = flags.filter(({ cardId }) => inSession.has(cardId));
+    const learned = valid.filter((f) => f.isLearned).map((f) => f.cardId);
+    const unlearned = valid.filter((f) => !f.isLearned).map((f) => f.cardId);
+    if (learned.length) {
+      // Cards deleted since the session started would break the foreign key.
+      const existing = await tx.card.findMany({
+        where: { id: { in: learned } },
+        select: { id: true },
+      });
+      await tx.learnedCard.createMany({
+        data: existing.map(({ id }) => ({ userId, cardId: id })),
+        skipDuplicates: true,
+      });
+    }
+    if (unlearned.length) {
+      await tx.learnedCard.deleteMany({
+        where: { userId, cardId: { in: unlearned } },
+      });
+    }
+  }
+
+  /** What study can still earn today. Locks the user, so sessions finishing together add up. */
+  private async dailyCoinsLeft(
     tx: Prisma.TransactionClient,
     userId: string,
   ): Promise<number> {
@@ -154,52 +190,60 @@ export class StudySessionsService {
     const { _sum } = await tx.studySession.aggregate({
       where: {
         userId,
-        isPractice: true,
         completedAt: { gte: startOfDayInTimeZone(new Date(), timezone) },
       },
       _sum: { coinsEarned: true },
     });
-    return Math.max(PRACTICE_DAILY_COINS - (_sum.coinsEarned ?? 0), 0);
+    const cap = this.config.get('DAILY_COIN_CAP', { infer: true });
+    return Math.max(cap - (_sum.coinsEarned ?? 0), 0);
   }
 
   /**
-   * Counts the cards that still exist, by the first answer given to each. All must be answered, or at
-   * least one when the session ends early.
+   * Counts the cards that still exist and were answered: right when their deciding answer was (see
+   * tallySession). All must be answered, or at least one when the session ends early.
    */
   private async result(
     tx: Prisma.TransactionClient,
     session: StudySession,
-    endsEarly: boolean,
+    early: boolean,
   ): Promise<{
     totalCount: number;
     correctCount: number;
     score: number | null;
+    coins: number;
   }> {
     const cards = await tx.card.findMany({
       where: { id: { in: session.cardIds } },
       select: { id: true },
     });
-    const logs = await tx.reviewLog.findMany({
-      where: { sessionId: session.id },
-      select: { cardId: true, correct: true, points: true },
-      orderBy: { reviewedAt: 'asc' },
-    });
     // Logs go with their card, so these all belong to cards that still exist.
-    const answers = [...firstAnswers(logs).values()];
+    const tally = await loadTally(tx, session.id);
+    const answered = tally.answered.size;
 
-    const missing = cards.length - answers.length;
-    if (missing > 0 && !(endsEarly && answers.length > 0)) {
+    const missing = cards.length - answered;
+    if (missing > 0 && !(early && answered > 0)) {
       throw new ConflictException({
         code: 'STUDY_SESSION_INCOMPLETE',
         message: `${missing} card(s) of this session have not been answered yet`,
       });
     }
+    let score: number | null = null;
+    if (SCORED_MODES.includes(session.mode)) {
+      const logs = await tx.reviewLog.findMany({
+        where: { sessionId: session.id },
+        select: { cardId: true, points: true },
+        orderBy: { reviewedAt: 'asc' },
+      });
+      score = [...firstAnswers(logs).values()].reduce(
+        (sum, { points }) => sum + (points ?? 0),
+        0,
+      );
+    }
     return {
-      totalCount: answers.length,
-      correctCount: answers.filter(({ correct }) => correct).length,
-      score: SCORED_MODES.includes(session.mode)
-        ? answers.reduce((sum, { points }) => sum + (points ?? 0), 0)
-        : null,
+      totalCount: answered,
+      correctCount: [...tally.cards.values()].filter(Boolean).length,
+      score,
+      coins: tally.coins,
     };
   }
 }

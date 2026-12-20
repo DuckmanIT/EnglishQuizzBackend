@@ -139,6 +139,7 @@ model User {
   folders       Folder[]
   deckVotes     DeckVote[]
   cardProgress  CardProgress[]
+  learnedCards  LearnedCard[]
   reviewLogs    ReviewLog[]
   paths         LearningPath[]
   enrollments   UserPathEnrollment[]
@@ -173,6 +174,8 @@ model UserSettings {
   examName    String?
   speechVoice String? // a browser voice name; may not exist on another device. null = automatic
   speechRate  Float     @default(1) // 0.5–1.5
+
+  srsLevel5Days Int @default(0) // review interval of SRS level 5 in days; 0 = learned, never reviewed again
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -283,16 +286,21 @@ model Card {
 
   deck       Deck           @relation(fields: [deckId], references: [id], onDelete: Cascade)
   progress   CardProgress[]
+  learned    LearnedCard[]
   reviewLogs ReviewLog[]
   hints      StudyHint[]
 
   @@index([deckId, position])
 }
 
-// Per-user FSRS state for one card.
+// A row means the card is in the user's SRS (src/study/srs.ts). The FSRS columns are no longer used:
+// they stay only so the migration that replaced them could keep the data.
 model CardProgress {
   userId        String    @db.Uuid
   cardId        String    @db.Uuid
+  srsLevel      Int       @default(0) // 0–5
+  nextReviewAt  DateTime? // null = level 5 with no review cycle (learned for good); level 0 is always due
+  srsLevelAt    DateTime  @default(now()) // when srsLevel last changed; level 5 reviews count from here
   state         CardState @default(NEW)
   due           DateTime  @default(now())
   stability     Float     @default(0)
@@ -308,6 +316,20 @@ model CardProgress {
 
   @@id([userId, cardId])
   @@index([userId, due])
+  @@index([userId, nextReviewAt])
+}
+
+// A row means the user marked the card as learned ("Đã thuộc"). Independent of the SRS level.
+model LearnedCard {
+  userId    String   @db.Uuid
+  cardId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([userId, cardId])
+  @@index([cardId])
 }
 
 model ReviewLog {
@@ -321,6 +343,8 @@ model ReviewLog {
   answer     String? // what the user typed (dictation / type-answer)
   durationMs Int?
   points     Int? // score of this answer, in the scored games only
+  hintsUsed  Int? // hints taken before answering, 0–3
+  srsLevelBefore Int? // SRS session: the level before this answer (set when the answer changed it)
   reviewedAt DateTime  @default(now())
   sessionId  String?   @db.Uuid // null when answered outside a session
 
@@ -339,13 +363,15 @@ model StudySession {
   deckId       String?     @db.Uuid // null = across decks
   pathId       String?     @db.Uuid // set when the session covers a whole learning path
   mode         SessionMode
-  isPractice   Boolean     @default(false) // free practice: cards that aren't due keep their schedule
+  isPractice   Boolean     @default(false) // free practice
+  isSrs        Boolean     @default(false) // an SRS review: answers move the SRS level
   cardIds      String[]    @db.Uuid
   // Set once, on completion, so the history doesn't change when cards are deleted later.
   coinsEarned  Int?
   totalCount   Int?
   correctCount Int?
-  coinsCapped  Boolean     @default(false) // the daily practice limit reduced coinsEarned
+  coinsCapped  Boolean     @default(false) // the daily coin limit reduced coinsEarned
+  coinsExpected Int? // coins of the answers before the daily limit; set on completion
   score        Int? // scored games only; set on completion
   createdAt    DateTime    @default(now())
   completedAt  DateTime?
@@ -356,8 +382,20 @@ model StudySession {
   reviewLogs ReviewLog[]
   coin       CoinTransaction?
   hints      StudyHint[]
+  misses     StudyMiss[]
 
   @@index([userId, createdAt])
+}
+
+// A wrong move tied to no card (a MATCH timer running out): it only breaks the coin streak.
+model StudyMiss {
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
 }
 
 // Hints taken on one question of a session.
@@ -365,6 +403,7 @@ model StudyHint {
   sessionId String @db.Uuid
   cardId    String @db.Uuid
   count     Int
+  positions Int[]  @default([]) // letters (grapheme indexes) already revealed, typed modes only
 
   session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   card    Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)

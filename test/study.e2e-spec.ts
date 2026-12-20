@@ -4,6 +4,7 @@ import {
   loginAs,
   resetDatabase,
   type TestApp,
+  withSrs,
 } from './helpers.js';
 
 const ALICE = { sub: 'alice', email: 'alice@example.com' };
@@ -80,7 +81,7 @@ describe('Study (e2e)', () => {
     state = 'REVIEW' as const,
   ) =>
     t.prisma.cardProgress.create({
-      data: {
+      data: withSrs({
         userId: alice.userId,
         cardId,
         state,
@@ -90,7 +91,7 @@ describe('Study (e2e)', () => {
         scheduledDays: 5,
         reps: 3,
         lastReview: new Date(Date.now() - 5 * DAY),
-      },
+      }),
     });
 
   describe('GET /study/queue', () => {
@@ -229,7 +230,7 @@ describe('Study (e2e)', () => {
       await session(alice.auth, {
         deckId: deck.id,
         mode: 'FLIP',
-        limit: 101,
+        limit: 201,
       }).expect(400);
     });
 
@@ -314,7 +315,7 @@ describe('Study (e2e)', () => {
   });
 
   describe('sessions and answers', () => {
-    it('FLIP: returns the card with rating previews; the answer schedules the card', async () => {
+    it('FLIP: returns the card; the answer brings a new card into the SRS at level 0', async () => {
       const deck = await deckWith(alice.userId);
       const res = await session(alice.auth, {
         deckId: deck.id,
@@ -326,12 +327,7 @@ describe('Study (e2e)', () => {
       expect(res.body.questions).toHaveLength(2);
       expect(q.prompt.text).toBe('cat');
       expect(q.card?.definition).toBe('cat (vi)');
-      expect(Object.keys(q.previews ?? {})).toEqual([
-        'AGAIN',
-        'HARD',
-        'GOOD',
-        'EASY',
-      ]);
+      expect(q.previews).toBeUndefined();
 
       const missing = await answer(alice.auth, {
         cardId: q.cardId,
@@ -349,9 +345,12 @@ describe('Study (e2e)', () => {
         correct: true,
         rating: 'GOOD',
         expected: 'cat (vi)',
-        state: expect.stringMatching(/LEARNING|REVIEW/),
+        state: 'LEARNING',
+        srsLevel: 0,
+        previousSrsLevel: null,
+        isDue: true,
+        coins: 0, // outside a session
       });
-      expect(new Date(result.body.due).getTime()).toBeGreaterThan(Date.now());
 
       const log = await t.prisma.reviewLog.findFirstOrThrow({
         where: { cardId: q.cardId },
@@ -390,7 +389,7 @@ describe('Study (e2e)', () => {
         answer: 'cat (vi)',
         durationMs: 1500,
       }).expect(200);
-      expect(fast.body).toMatchObject({ correct: true, rating: 'EASY' });
+      expect(fast.body).toMatchObject({ correct: true, rating: 'GOOD' });
     });
 
     it('MULTIPLE_CHOICE: a wrong choice is rated AGAIN and reveals the answer', async () => {
@@ -426,7 +425,7 @@ describe('Study (e2e)', () => {
       expect(res.body.code).toBe('STUDY_ANSWER_REQUIRED');
     });
 
-    it('TYPE_ANSWER: prompts with the definition and tolerates a small typo', async () => {
+    it('TYPE_ANSWER: prompts with the definition; any case, but no typo', async () => {
       const deck = await deckWith(alice.userId, ['environment']);
       const res = await session(alice.auth, {
         deckId: deck.id,
@@ -442,11 +441,17 @@ describe('Study (e2e)', () => {
         answer: 'Enviroment',
       }).expect(200);
       expect(result.body).toMatchObject({
-        correct: true,
-        rating: 'HARD',
+        correct: false,
+        rating: 'AGAIN',
         distance: 1,
         expected: 'environment',
       });
+      const right = await answer(alice.auth, {
+        cardId: q.cardId,
+        mode: 'TYPE_ANSWER',
+        answer: ' ENVIRONMENT ',
+      }).expect(200);
+      expect(right.body).toMatchObject({ correct: true, distance: 0 });
     });
 
     it('DICTATION: without recorded audio, gives text for speech synthesis', async () => {
@@ -468,8 +473,12 @@ describe('Study (e2e)', () => {
         deckId: deck.id,
         mode: 'MATCH',
       }).expect(200);
-      expect(res.body.questions.map((q: Question) => q.prompt.text)).toEqual(
-        WORDS,
+      expect(
+        res.body.questions.map((q: Question) => q.prompt.text).sort(),
+      ).toEqual([...WORDS].sort());
+      expect(res.body.matchBoards).toHaveLength(1);
+      expect(([...res.body.matchBoards[0]] as string[]).sort()).toEqual(
+        WORDS.map((w) => `${w} (vi)`).sort(),
       );
       expect(res.body.matchChoices).toHaveLength(WORDS.length);
       expect(res.body.matchChoices).toEqual(
@@ -487,7 +496,7 @@ describe('Study (e2e)', () => {
       expect(res.body.code).toBe('CARD_NOT_FOUND');
     });
 
-    it('a learned card leaves the queue and new cards studied today use up the daily limit', async () => {
+    it('a card studied outside SRS stays due at level 0, and new cards studied today use up the daily limit', async () => {
       const deck = await deckWith(alice.userId);
       await t.prisma.user.update({
         where: { id: alice.userId },
@@ -507,7 +516,8 @@ describe('Study (e2e)', () => {
       expect(res.body.newRemainingToday).toBe(1);
       expect(
         res.body.items.map((i: { card: { term: string } }) => i.card.term),
-      ).toEqual(['dog']);
+      ).toEqual(['cat', 'dog']);
+      expect(res.body.items[0]).toMatchObject({ srsLevel: 0, isNew: false });
     });
 
     it("resets the daily new-card allowance at the user's local midnight", async () => {

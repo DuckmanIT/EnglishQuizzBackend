@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -13,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { CardDto } from '../../cards/dto/card.dto.js';
 import {
@@ -49,10 +50,24 @@ export class StudyQueueQueryDto {
   limit: number = 20;
 }
 
-export const MAX_SESSION_LIMIT = 100;
+export const MAX_SESSION_LIMIT = 200;
+export const MAX_PRACTICE_DECKS = 10;
 
-export const STUDY_POOLS = ['QUEUE', 'ALL'] as const;
+export const STUDY_POOLS = ['QUEUE', 'ALL', 'PRACTICE'] as const;
 export type StudyPool = (typeof STUDY_POOLS)[number];
+
+export const LEARNED_FILTERS = ['UNLEARNED', 'LEARNED', 'ALL'] as const;
+export type LearnedFilter = (typeof LEARNED_FILTERS)[number];
+
+export const PRACTICE_ORDERS = ['RANDOM', 'SEQUENTIAL'] as const;
+export type PracticeOrder = (typeof PRACTICE_ORDERS)[number];
+
+export const DIRECTIONS = ['VI_EN', 'EN_VI'] as const;
+/** VI_EN: see the meaning, type the English. EN_VI: see the English, type the meaning. */
+export type Direction = (typeof DIRECTIONS)[number];
+
+export const SRS_TYPES = ['CARD', 'QUIZ', 'CONTEXT', 'TYPE', 'LISTEN'] as const;
+export type SrsType = (typeof SRS_TYPES)[number];
 
 export class CreateSessionDto {
   @ApiPropertyOptional({ format: 'uuid' })
@@ -89,6 +104,80 @@ export class CreateSessionDto {
   pool?: StudyPool;
 
   @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    maxItems: MAX_PRACTICE_DECKS,
+    description:
+      'pool PRACTICE only: up to 10 readable decks; omitted = my decks and decks I study',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PRACTICE_DECKS)
+  @IsUUID('all', { each: true })
+  deckIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: LEARNED_FILTERS,
+    enumName: 'LearnedFilter',
+    default: 'UNLEARNED',
+    description:
+      'pool PRACTICE only: words marked learned, not learned, or all',
+  })
+  @IsOptional()
+  @IsIn(LEARNED_FILTERS)
+  learned?: LearnedFilter;
+
+  @ApiPropertyOptional({
+    enum: PRACTICE_ORDERS,
+    enumName: 'PracticeOrder',
+    default: 'RANDOM',
+    description:
+      'pool PRACTICE only: RANDOM (stable for one seed) or SEQUENTIAL (deck order, then card order)',
+  })
+  @IsOptional()
+  @IsIn(PRACTICE_ORDERS)
+  order?: PracticeOrder;
+
+  @ApiPropertyOptional({
+    maxLength: 64,
+    description:
+      'pool PRACTICE, RANDOM only: keep the same seed for the next batches; generated when omitted',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  seed?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 200,
+    description:
+      'pool PRACTICE only: practice.nextCursor of the previous batch',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  after?: string;
+
+  @ApiPropertyOptional({
+    enum: DIRECTIONS,
+    enumName: 'Direction',
+    default: 'VI_EN',
+    description:
+      'Default direction of TYPE_ANSWER and TRANSLATE questions; each answer still says its own',
+  })
+  @IsOptional()
+  @IsIn(DIRECTIONS)
+  direction?: Direction;
+
+  @ApiPropertyOptional({
+    description:
+      'With replayOf: only the words whose first answer in that session was wrong',
+  })
+  @IsOptional()
+  @IsBoolean()
+  wrongOnly?: boolean;
+
+  @ApiPropertyOptional({
     format: 'uuid',
     description:
       'One of my older sessions: practise the same words again. Cannot be combined with deckId, pathId, pool or limit',
@@ -120,6 +209,17 @@ export class RequestHintDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   cardId: string;
+
+  @ApiPropertyOptional({
+    enum: DIRECTIONS,
+    enumName: 'Direction',
+    default: 'VI_EN',
+    description:
+      'TYPE_ANSWER / TRANSLATE: EN_VI hints the (first) meaning or the translated sentence',
+  })
+  @IsOptional()
+  @IsIn(DIRECTIONS)
+  direction?: Direction;
 }
 
 export class HintDto {
@@ -161,11 +261,47 @@ export class SubmitAnswerDto {
   @ApiPropertyOptional({
     enum: Rating,
     enumName: 'Rating',
-    description: 'Required for FLIP (self-graded); ignored otherwise',
+    description:
+      'FLIP outside an SRS session (self-graded): AGAIN = wrong, the others = right; ignored otherwise',
   })
   @IsOptional()
   @IsEnum(Rating)
   rating?: Rating;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 5,
+    description:
+      'FLIP in an SRS session: the new level the learner picked; right when > 0 and ≥ the old level',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(5)
+  srsLevel?: number;
+
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 3,
+    description:
+      'Hints shown before answering; the server takes the higher of this and the hints it gave',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3)
+  hintsUsed?: number;
+
+  @ApiPropertyOptional({
+    enum: DIRECTIONS,
+    enumName: 'Direction',
+    default: 'VI_EN',
+    description:
+      'TYPE_ANSWER / TRANSLATE: the direction this question was shown in',
+  })
+  @IsOptional()
+  @IsIn(DIRECTIONS)
+  direction?: Direction;
 
   @ApiPropertyOptional({
     maxLength: 1000,
@@ -213,6 +349,16 @@ export class QueueItemDto {
 
   @ApiProperty({ description: 'Never studied before' })
   isNew: boolean;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'null = not in the SRS yet',
+  })
+  srsLevel: number | null;
+
+  @ApiProperty({ type: String, format: 'date-time', nullable: true })
+  nextReviewAt: Date | null;
 }
 
 export class StudyQueueDto {
@@ -332,7 +478,7 @@ export class SessionQuestionDto {
   @ApiPropertyOptional({
     example: '______ _________',
     description:
-      'TYPE_ANSWER / DICTATION / WORD_BUILD only: the expected answer with every letter as "_"',
+      'TYPE_ANSWER / DICTATION / WORD_BUILD: the expected answer with every letter as "_". TRANSLATE: the sentence to type with every letter as "*"',
   })
   pattern?: string;
 
@@ -352,9 +498,50 @@ export class SessionQuestionDto {
     minimum: 0,
     maximum: 3,
     description:
-      'TYPE_ANSWER / DICTATION / TRANSLATE only: hints available from POST /study/hints',
+      'TYPE_ANSWER / DICTATION / TRANSLATE only: hints available from POST /study/hints (0 in an SRS review from level 3)',
   })
   maxHints?: number;
+
+  @ApiPropertyOptional({
+    type: PromptDto,
+    description:
+      'TYPE_ANSWER / TRANSLATE only: the prompt for EN_VI (the English word, or the English sentence)',
+  })
+  promptReverse?: PromptDto;
+
+  @ApiPropertyOptional({
+    description:
+      'TYPE_ANSWER: the first meaning with every letter as "_" (EN_VI). TRANSLATE: the translated sentence with every letter as "*"',
+  })
+  patternReverse?: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  partOfSpeech: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'The example sentence with the word replaced by "_" of the same length',
+  })
+  exampleMasked: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  exampleTrans: string | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Current SRS level; null = not in the SRS yet',
+  })
+  srsLevel: number | null;
+
+  @ApiPropertyOptional({
+    enum: SRS_TYPES,
+    enumName: 'SrsType',
+    description: 'SRS sessions only: the question type picked for this word',
+  })
+  srsType?: SrsType;
 }
 
 export class LeftOutDto {
@@ -377,6 +564,23 @@ export class LeftOutDto {
 
   @ApiProperty({ description: 'Words cut by the session limit' })
   sessionLimit: number;
+}
+
+export class PracticeBatchDto {
+  @ApiProperty({ description: 'Send it again with the next batch' })
+  seed: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Send as `after` for the next batch; null = no words left',
+  })
+  nextCursor: string | null;
+
+  @ApiProperty({
+    description: 'Words matching the decks, the filter and the mode',
+  })
+  total: number;
 }
 
 export class StudySessionDto {
@@ -408,6 +612,23 @@ export class StudySessionDto {
   })
   matchChoices?: string[];
 
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'array', items: { type: 'string' } },
+    description:
+      'MATCH only: boards of at most 8 pairs. Board i holds the next matchBoards[i].length questions; its definitions, shuffled',
+  })
+  matchBoards?: string[][];
+
+  @ApiProperty({ description: 'An SRS review: answers move the SRS level' })
+  isSrs: boolean;
+
+  @ApiPropertyOptional({
+    type: () => PracticeBatchDto,
+    description: 'pool PRACTICE only',
+  })
+  practice?: PracticeBatchDto;
+
   @ApiProperty({
     type: LeftOutDto,
     nullable: true,
@@ -417,15 +638,38 @@ export class StudySessionDto {
   leftOut: LeftOutDto | null;
 }
 
+export class LearnedFlagDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  cardId: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  isLearned: boolean;
+}
+
 export class CompleteSessionOptionsDto {
   @ApiPropertyOptional({
     default: false,
     description:
-      'End a RHYTHM_TYPE, QUICK_CHOICE or WORD_BUILD game with the words answered so far; ignored for other modes',
+      'End the session with the words answered so far (at least one), in any mode',
   })
   @IsOptional()
   @IsBoolean()
   early?: boolean;
+
+  @ApiPropertyOptional({
+    type: [LearnedFlagDto],
+    maxItems: 500,
+    description:
+      'The "learned" flag of words of the session, saved with the result; other words are ignored',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => LearnedFlagDto)
+  learned?: LearnedFlagDto[];
 }
 
 export class CompleteSessionDto {
@@ -436,9 +680,17 @@ export class CompleteSessionDto {
   coinsEarned: number;
 
   @ApiProperty({
-    description: 'Fewer coins because the daily practice limit was reached',
+    description: 'Fewer coins because the daily coin limit was reached',
   })
   coinsCapped: boolean;
+
+  @ApiProperty({ description: 'Same as coinsCapped' })
+  dailyCapReached: boolean;
+
+  @ApiProperty({
+    description: 'Coins of the answers before the daily limit (at most 5000)',
+  })
+  coinsExpected: number;
 
   @ApiProperty({ example: 135, description: 'My balance now' })
   coinBalance: number;
@@ -538,13 +790,58 @@ export class SessionHistoryDto {
 }
 
 export class AnswerResultDto {
+  @ApiProperty({
+    format: 'uuid',
+    description: 'For PATCH /study/answers/{answerId}',
+  })
+  answerId: string;
+
   @ApiProperty()
   correct: boolean;
 
   @ApiProperty({
+    description:
+      'Coins expected for this answer, streak bonus included; 0 when wrong, repeated or outside a session',
+  })
+  coins: number;
+
+  @ApiProperty({ description: 'Correct answers in a row, this one included' })
+  streak: number;
+
+  @ApiProperty({
+    description: 'Coins expected for the whole session so far (at most 5000)',
+  })
+  sessionCoins: number;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'SRS level after this answer',
+  })
+  srsLevel: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'SRS level before this answer; null = was not in the SRS',
+  })
+  previousSrsLevel: number | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Next SRS review; null = learned for good (level 5, no cycle)',
+  })
+  nextReviewAt: Date | null;
+
+  @ApiProperty()
+  isDue: boolean;
+
+  @ApiProperty({
     enum: Rating,
     enumName: 'Rating',
-    description: 'Rating used for scheduling',
+    description: 'Deprecated: GOOD when right, AGAIN when wrong',
   })
   rating: Rating;
 
@@ -566,24 +863,25 @@ export class AnswerResultDto {
   points: number | null;
 
   @ApiProperty({
-    description:
-      'false: free practice on a word not due yet, or RHYTHM_TYPE, TRANSLATE or PRONUNCIATION on a studied word; state, due and scheduledDays are its unchanged schedule',
+    description: 'Deprecated: the SRS level changed (SRS sessions only)',
   })
   rescheduled: boolean;
 
-  @ApiProperty({ enum: CardState, enumName: 'CardState' })
+  @ApiProperty({
+    enum: CardState,
+    enumName: 'CardState',
+    description: 'Deprecated: LEARNING at level 0, REVIEW above',
+  })
   state: CardState;
 
   @ApiProperty({
     type: String,
     format: 'date-time',
-    description: 'Next review',
+    description: 'Deprecated: nextReviewAt, or year 9999 when never due',
   })
   due: Date;
 
-  @ApiProperty({
-    description: 'Days until the next review (0 while still learning)',
-  })
+  @ApiProperty({ description: 'Deprecated: days of the SRS level' })
   scheduledDays: number;
 
   @ApiProperty({
@@ -619,4 +917,53 @@ export class StudySummaryDto {
 
   @ApiProperty()
   newRemainingToday: number;
+}
+
+export class CorrectAnswerDto {
+  @ApiProperty({ description: 'Count the answer as right or wrong' })
+  @IsBoolean()
+  correct: boolean;
+}
+
+export class PracticeCountQueryDto {
+  @ApiPropertyOptional({
+    type: [String],
+    format: 'uuid',
+    maxItems: MAX_PRACTICE_DECKS,
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === undefined ? undefined : Array.isArray(value) ? value : [value],
+  )
+  @IsArray()
+  @ArrayMaxSize(MAX_PRACTICE_DECKS)
+  @IsUUID('all', { each: true })
+  deckIds?: string[];
+
+  @ApiPropertyOptional({
+    enum: LEARNED_FILTERS,
+    enumName: 'LearnedFilter',
+    default: 'UNLEARNED',
+  })
+  @IsOptional()
+  @IsIn(LEARNED_FILTERS)
+  learned?: LearnedFilter;
+
+  @ApiPropertyOptional({ enum: SessionMode, enumName: 'SessionMode' })
+  @IsOptional()
+  @IsEnum(SessionMode)
+  mode?: SessionMode;
+}
+
+export class PracticeCountDto {
+  @ApiProperty({ example: 57 })
+  total: number;
+}
+
+export class MatchMissDto {
+  @ApiProperty({ example: 0 })
+  streak: number;
+
+  @ApiProperty({ example: 40 })
+  sessionCoins: number;
 }

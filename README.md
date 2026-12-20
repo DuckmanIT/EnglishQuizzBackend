@@ -64,6 +64,12 @@ Mặc định dùng Claude Haiku 5.5. Cần một API key của Claude Console t
 | `AI_TIMEOUT_SECONDS` | `90` | Thời gian chờ tối đa, 5 tới 280 |
 | `AI_MAX_OUTPUT_TOKENS` | `16000` | Trần token trả về mỗi lượt, 1000 tới 20000 |
 
+Xu:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `DAILY_COIN_CAP` | `2000` | Số xu tối đa mỗi người nhận từ các lượt học trong một ngày (theo múi giờ người dùng) |
+
 ## Scripts
 
 | Lệnh | Mô tả |

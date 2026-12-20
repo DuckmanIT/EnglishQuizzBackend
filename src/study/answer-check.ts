@@ -125,3 +125,164 @@ export function gradeChoice(
   const fast = durationMs !== undefined && durationMs < FAST_ANSWER_MS;
   return { correct: true, rating: fast ? 'EASY' : 'GOOD' };
 }
+
+const DASHES = /[‐‑‒–—―−]/g;
+const QUOTES = /[‘’‚‛′`´]/g;
+const DOUBLE_QUOTES = /[“”„‟″]/g;
+const NOT_WORD = /[^\p{L}\p{M}\p{N}\s]/gu;
+const EDGE_PUNCTUATION = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
+
+/** Lower case, one kind of dash and quote, single spaces, no punctuation at either end. */
+function normalizeLoose(value: string): string {
+  return value
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(DASHES, '-')
+    .replace(QUOTES, "'")
+    .replace(DOUBLE_QUOTES, '"')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(EDGE_PUNCTUATION, '')
+    .trim();
+}
+
+const withoutPunctuation = (value: string) =>
+  value.replace(/'/g, '').replace(NOT_WORD, ' ').replace(/\s+/g, ' ').trim();
+
+const withoutParentheses = (value: string) =>
+  value
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Vietnamese without tone marks and with đ → d, so "cam xu ly" matches "cầm, xử lý". */
+export function stripDiacritics(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .normalize('NFC');
+}
+
+/** A part-of-speech label at the end of an answer, like "(n)", "(v, adj)" or "(adv.)". */
+const POS_TAG = /\s*\(\s*[a-z]{1,5}\.?(?:\s*[,/]\s*[a-z]{1,5}\.?)*\s*\)\s*$/i;
+
+export function stripPosTag(term: string): string {
+  const stripped = term.replace(POS_TAG, '');
+  return stripped.trim() ? stripped : term;
+}
+
+/**
+ * A typed English word: any case and spacing, a part-of-speech label on the expected answer ignored;
+ * punctuation is ignored only when the expected answer has some. No near matches.
+ */
+export function gradeEnglish(answer: string, expected: string): GradedAnswer {
+  const e = normalizeLoose(stripPosTag(expected));
+  const a = normalizeLoose(answer);
+  const hasPunctuation = withoutPunctuation(e) !== e;
+  const correct =
+    a.length > 0 &&
+    (a === e ||
+      (hasPunctuation && withoutPunctuation(a) === withoutPunctuation(e)));
+  return {
+    correct,
+    rating: correct ? 'GOOD' : 'AGAIN',
+    distance: correct ? 0 : levenshtein(a, e),
+  };
+}
+
+/** The meanings of a definition, split at "," ";" and "/". */
+export function meaningsOf(definition: string): string[] {
+  return definition
+    .split(/[,;/\n]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** The first meaning of a definition without what is in parentheses, for the EN → VI hints. */
+export function firstMeaning(definition: string): string {
+  const first =
+    definition
+      .split(/[,;\n]/)
+      .map((part) => withoutParentheses(part))
+      .find(Boolean) ?? definition.trim();
+  return first;
+}
+
+/**
+ * A typed Vietnamese meaning. Right when it matches, apart from case, spacing and the punctuation at
+ * either end: the whole definition, the definition without parentheses or without punctuation, any one
+ * meaning (split at , ; /, also without parentheses), or any of those without tone marks.
+ */
+export function gradeVietnamese(
+  answer: string,
+  definition: string,
+): GradedAnswer {
+  const a = normalizeLoose(answer);
+  const whole = normalizeLoose(definition);
+  const candidates = new Set<string>([
+    whole,
+    normalizeLoose(withoutParentheses(definition)),
+    withoutPunctuation(whole),
+  ]);
+  for (const meaning of meaningsOf(definition)) {
+    candidates.add(normalizeLoose(meaning));
+    candidates.add(normalizeLoose(withoutParentheses(meaning)));
+  }
+  candidates.delete('');
+  const plain = stripDiacritics(a);
+  const correct =
+    a.length > 0 &&
+    [...candidates].some(
+      (candidate) => candidate === a || stripDiacritics(candidate) === plain,
+    );
+  return {
+    correct,
+    rating: correct ? 'GOOD' : 'AGAIN',
+    distance: correct ? 0 : levenshtein(a, whole),
+  };
+}
+
+/** NFKC, lower case, no punctuation, single spaces; English also loses its accents. */
+function normalizeSentence(value: string, lang: 'en' | 'vi'): string {
+  let text = value.normalize('NFKC').toLowerCase();
+  if (lang === 'en') text = text.normalize('NFD').replace(/\p{M}/gu, '');
+  return text
+    .replace(/['’‘`´]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .normalize('NFC');
+}
+
+/** A translated sentence: must match exactly after normalizing; Vietnamese keeps its tone marks. */
+export function gradeSentenceExact(
+  answer: string,
+  expected: string,
+  lang: 'en' | 'vi',
+): GradedAnswer {
+  const a = normalizeSentence(answer, lang);
+  const e = normalizeSentence(expected, lang);
+  const correct = a.length > 0 && a === e;
+  return {
+    correct,
+    rating: correct ? 'GOOD' : 'AGAIN',
+    distance: levenshtein(sentenceWords(a), sentenceWords(e)),
+  };
+}
+
+/**
+ * The example sentence with each occurrence of the word replaced by as many "_" as it has characters.
+ * Case is ignored, but only the word itself is hidden: "handles" stays when the word is "handle".
+ */
+export function maskExample(example: string, term: string): string {
+  const word = stripPosTag(term).trim();
+  if (!word) return example;
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
+    'giu',
+  );
+  return example.replace(pattern, (match) => '_'.repeat([...match].length));
+}

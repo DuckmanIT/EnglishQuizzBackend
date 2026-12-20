@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
 import type { LearningPath } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { MATURE_INTERVAL_DAYS } from '../stats/stats.service.js';
+import { dueSql, MASTERED_LEVEL } from '../study/srs.js';
 import type {
   ListPathsQueryDto,
   PathDetailDto,
@@ -120,9 +120,9 @@ export class PathsService {
     return this.prisma.$queryRaw<DeckRow[]>`
       SELECT pi."pathId", d.id AS "deckId", d.title, d.description,
         COUNT(c.id)::int AS "cardCount",
-        COUNT(*) FILTER (WHERE cp.state <> 'NEW')::int AS "studiedCount",
-        COUNT(*) FILTER (WHERE cp.state = 'REVIEW' AND cp."scheduledDays" >= ${MATURE_INTERVAL_DAYS})::int AS "masteredCount",
-        COUNT(*) FILTER (WHERE cp.state <> 'NEW' AND cp.due <= ${new Date()})::int AS "dueCount"
+        COUNT(cp."cardId")::int AS "studiedCount",
+        COUNT(*) FILTER (WHERE cp."srsLevel" = ${MASTERED_LEVEL})::int AS "masteredCount",
+        COUNT(*) FILTER (WHERE ${dueSql('cp', new Date())})::int AS "dueCount"
       FROM "PathItem" pi
       JOIN "Deck" d ON d.id = pi."deckId"
       LEFT JOIN "Card" c ON c."deckId" = d.id
