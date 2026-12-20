@@ -19,6 +19,8 @@ import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import {
   ListPathsQueryDto,
   PathDetailDto,
+  PathLeaderboardDto,
+  PathLeaderboardQueryDto,
   PathListDto,
 } from './dto/path.dto.js';
 import { PathsService } from './paths.service.js';
@@ -46,6 +48,17 @@ export class PathsController {
     @Param('slug') slug: string,
   ): Promise<PathDetailDto> {
     return this.paths.get(user, slug);
+  }
+
+  @Get(':slug/leaderboard')
+  @ApiOkResponse({ type: PathLeaderboardDto })
+  @ApiNotFoundResponse({ description: 'PATH_NOT_FOUND' })
+  leaderboard(
+    @CurrentUser() user: AuthUser,
+    @Param('slug') slug: string,
+    @Query() query: PathLeaderboardQueryDto,
+  ): Promise<PathLeaderboardDto> {
+    return this.paths.leaderboard(user, slug, query.limit);
   }
 
   @Put(':slug/pin')

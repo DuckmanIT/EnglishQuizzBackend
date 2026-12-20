@@ -48,6 +48,38 @@ export class MeDto {
   })
   backgroundId: string | null;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'meme-correct-cat',
+    description: 'Equipped meme after a right answer',
+  })
+  correctMemeId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'meme-wrong-duck',
+    description: 'Equipped meme after a wrong answer',
+  })
+  wrongMemeId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'sound-wrong-boing',
+    description: 'Equipped sound on a wrong answer',
+  })
+  wrongSoundId: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'sound-typing-wood',
+    description: 'Equipped sound on each key in the typed modes',
+  })
+  typingSoundId: string | null;
+
   @ApiProperty({ enum: Plan, enumName: 'Plan' })
   plan: Plan;
 

@@ -29,7 +29,10 @@ import {
   ClassDetailDto,
   ClassListDto,
   ClassProgressDto,
+  ClassResourceDto,
+  CopyResourceResultDto,
   CreateAssignmentDto,
+  CreateResourceDto,
   CreateClassDto,
   JoinClassDto,
   JoinCodeDto,
@@ -201,6 +204,57 @@ export class ClassesController {
     @Param('assignmentId', ParseUUIDPipe) assignmentId: string,
   ): Promise<void> {
     return this.classes.removeAssignment(user, id, assignmentId);
+  }
+
+  @Post(':id/resources')
+  @ApiCreatedResponse({ type: ClassResourceDto })
+  @ApiBadRequestResponse({ description: 'CLASS_RESOURCE_TARGET' })
+  @ApiForbiddenResponse({ description: 'CLASS_FORBIDDEN' })
+  @ApiNotFoundResponse({
+    description:
+      'CLASS_NOT_FOUND | FOLDER_NOT_FOUND | DECK_NOT_FOUND | PATH_NOT_FOUND',
+  })
+  @ApiConflictResponse({ description: 'CLASS_RESOURCE_EXISTS' })
+  @ApiUnprocessableEntityResponse({ description: 'CLASS_RESOURCE_LIMIT' })
+  addResource(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateResourceDto,
+  ): Promise<ClassResourceDto> {
+    return this.classes.addResource(user, id, dto);
+  }
+
+  @Delete(':id/resources/:resourceId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse({ description: 'The folder or deck itself stays' })
+  @ApiForbiddenResponse({ description: 'CLASS_FORBIDDEN' })
+  @ApiNotFoundResponse({
+    description: 'CLASS_NOT_FOUND | CLASS_RESOURCE_NOT_FOUND',
+  })
+  removeResource(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('resourceId', ParseUUIDPipe) resourceId: string,
+  ): Promise<void> {
+    return this.classes.removeResource(user, id, resourceId);
+  }
+
+  @Post(':id/resources/:resourceId/copy')
+  @ApiCreatedResponse({
+    type: CopyResourceResultDto,
+    description:
+      'A private copy at my top level: a deck, or a folder with everything below it',
+  })
+  @ApiNotFoundResponse({
+    description: 'CLASS_NOT_FOUND | CLASS_RESOURCE_NOT_FOUND',
+  })
+  @ApiUnprocessableEntityResponse({ description: 'FOLDER_LIMIT' })
+  copyResource(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('resourceId', ParseUUIDPipe) resourceId: string,
+  ): Promise<CopyResourceResultDto> {
+    return this.classes.copyResource(user, id, resourceId);
   }
 
   @Get(':id/progress')

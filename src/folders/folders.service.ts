@@ -226,15 +226,35 @@ export class FoldersService {
    */
   async clone(user: AuthUser, id: string): Promise<FolderDetailDto> {
     const source = await this.findReadable(user, id);
+    return this.copyTree(user, source, user.id);
+  }
+
+  /**
+   * Copies a folder as its owner sees it, private subfolders and decks included: for a class
+   * resource the owner chose to share. The caller must have checked access already.
+   */
+  async cloneWhole(user: AuthUser, id: string): Promise<FolderDetailDto> {
+    const source = await this.prisma.folder.findUnique({ where: { id } });
+    if (!source) throw folderNotFound();
+    return this.copyTree(user, source, source.ownerId);
+  }
+
+  /** Copies what viewerId may see of the folder's tree to the caller's top level. */
+  private async copyTree(
+    user: AuthUser,
+    source: Folder,
+    viewerId: string,
+  ): Promise<FolderDetailDto> {
+    const id = source.id;
     const forest = await this.forest([source.ownerId]);
-    const subtree = forest.visibleSubtree(id, user.id);
+    const subtree = forest.visibleSubtree(id, viewerId);
     const ids = subtree.map(({ id }) => id);
     const [folders, decks] = await Promise.all([
       this.prisma.folder.findMany({ where: { id: { in: ids } } }),
       this.prisma.deck.findMany({
         where: {
           folderId: { in: ids },
-          ...(source.ownerId === user.id ? {} : SHARED_DECK),
+          ...(source.ownerId === viewerId ? {} : SHARED_DECK),
         },
         orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], // keeps the order of the copies
       }),

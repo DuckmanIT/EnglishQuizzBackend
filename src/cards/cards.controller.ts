@@ -28,6 +28,8 @@ import { CurrentUser, type AuthUser } from '../auth/auth-user.js';
 import { PaginationQueryDto } from '../common/pagination.js';
 import { CardsService } from './cards.service.js';
 import {
+  BulkDeleteCardsDto,
+  BulkDeleteCardsResultDto,
   CardDto,
   CardListDto,
   SetLearnedDto,
@@ -139,6 +141,22 @@ export class CardsController {
     @Body() dto: SetLearnedDto,
   ): Promise<SetLearnedResultDto> {
     return this.cards.setLearned(user, dto.items);
+  }
+
+  @Post('cards/bulk-delete')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({
+    type: BulkDeleteCardsResultDto,
+    description:
+      'Deletes words of my decks for good; all or nothing. Deck card counts follow',
+  })
+  @ApiForbiddenResponse({ description: 'DECK_FORBIDDEN (nothing deleted)' })
+  @ApiNotFoundResponse({ description: 'CARD_NOT_FOUND (nothing deleted)' })
+  removeMany(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: BulkDeleteCardsDto,
+  ): Promise<BulkDeleteCardsResultDto> {
+    return this.cards.removeMany(user, dto.cardIds);
   }
 
   @Patch('cards/:id')

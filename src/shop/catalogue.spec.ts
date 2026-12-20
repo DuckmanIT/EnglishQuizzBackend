@@ -34,13 +34,32 @@ describe('CATALOGUE', () => {
       'bg-starry': 150,
       'bg-fireflies': 200,
       'bg-lanterns': 200,
+      'meme-correct-thumbs': 150,
+      'meme-correct-confetti': 200,
+      'meme-correct-cat': 250,
+      'meme-wrong-oops': 150,
+      'meme-wrong-duck': 200,
+      'meme-wrong-sweat': 250,
+      'sound-wrong-boing': 80,
+      'sound-wrong-trombone': 120,
+      'sound-wrong-buzz': 120,
+      'sound-typing-typewriter': 80,
+      'sound-typing-bubble': 100,
+      'sound-typing-wood': 100,
     });
-    expect(CATALOGUE).toHaveLength(28); // no id twice
+    expect(CATALOGUE).toHaveLength(40); // no id twice
   });
 
   it('puts every item in the slot its id says', () => {
     for (const { id, type } of CATALOGUE) {
-      const prefix = { AVATAR: 'avatar-', BACKGROUND: 'bg-' };
+      const prefix = {
+        AVATAR: 'avatar-',
+        BACKGROUND: 'bg-',
+        CORRECT_MEME: 'meme-correct-',
+        WRONG_MEME: 'meme-wrong-',
+        WRONG_SOUND: 'sound-wrong-',
+        TYPING_SOUND: 'sound-typing-',
+      };
       if (type !== 'STREAK_SHIELD') expect(id).toContain(prefix[type]);
     }
   });

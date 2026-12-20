@@ -119,32 +119,40 @@ export class CardsService {
   ): Promise<WordListDto> {
     if (query.deckId) await this.decks.findReadable(user, query.deckId);
 
-    const scope: Prisma.CardWhereInput = { deck: studiedDeck(user.id) };
+    const scope: Prisma.CardWhereInput = {
+      AND: [
+        { deck: studiedDeck(user.id) },
+        query.deckId ? { deckId: query.deckId } : {},
+      ],
+    };
     const where: Prisma.CardWhereInput = {
       AND: [
         scope,
-        query.deckId ? { deckId: query.deckId } : {},
         query.q ? textSearch(query.q, ['term', 'definition']) : {},
         statusWhere(user.id, query.status),
       ],
     };
-    const [cards, total, inScope, mastered] = await this.prisma.$transaction([
-      this.prisma.card.findMany({
-        where,
-        include: {
-          deck: true,
-          progress: { where: { userId: user.id } },
-          learned: { where: { userId: user.id } },
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        ...paginationArgs(query),
-      }),
-      this.prisma.card.count({ where }),
-      this.prisma.card.count({ where: scope }),
-      this.prisma.card.count({
-        where: { AND: [scope, statusWhere(user.id, 'mastered')] },
-      }),
-    ]);
+    const [cards, total, inScope, mastered, learned] =
+      await this.prisma.$transaction([
+        this.prisma.card.findMany({
+          where,
+          include: {
+            deck: true,
+            progress: { where: { userId: user.id } },
+            learned: { where: { userId: user.id } },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...paginationArgs(query),
+        }),
+        this.prisma.card.count({ where }),
+        this.prisma.card.count({ where: scope }),
+        this.prisma.card.count({
+          where: { AND: [scope, statusWhere(user.id, 'mastered')] },
+        }),
+        this.prisma.card.count({
+          where: { AND: [scope, { learned: { some: { userId: user.id } } }] },
+        }),
+      ]);
 
     return {
       items: cards.map(({ progress: [progress], learned, ...card }) =>
@@ -153,7 +161,7 @@ export class CardsService {
       page: query.page,
       pageSize: query.pageSize,
       total,
-      counts: { total: inScope, mastered },
+      counts: { total: inScope, mastered, learned },
     };
   }
 
@@ -278,6 +286,59 @@ export class CardsService {
     ]);
   }
 
+  /** Deletes cards of the caller's decks; every card must be editable, or nothing is deleted. */
+  async removeMany(
+    user: AuthUser,
+    cardIds: string[],
+  ): Promise<{ deleted: number }> {
+    const ids = [...new Set(cardIds)];
+    const cards = await this.prisma.card.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, deckId: true, deck: true },
+    });
+    if (
+      cards.length !== ids.length ||
+      cards.some(({ deck }) => !canRead(user, deck))
+    ) {
+      throw new NotFoundException({
+        code: 'CARD_NOT_FOUND',
+        message: 'Card not found',
+      });
+    }
+    if (cards.some(({ deck }) => !canEdit(user, deck))) {
+      throw new ForbiddenException({
+        code: 'DECK_FORBIDDEN',
+        message: 'Only the owner can change this deck; clone it to edit a copy',
+      });
+    }
+    const perDeck = new Map<string, number>();
+    for (const { deckId } of cards) {
+      perDeck.set(deckId, (perDeck.get(deckId) ?? 0) + 1);
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.card.deleteMany({
+        where: { id: { in: ids } },
+      });
+      if (count !== ids.length) {
+        // Some were deleted meanwhile: recount those decks instead of guessing.
+        for (const deckId of perDeck.keys()) {
+          await tx.deck.update({
+            where: { id: deckId },
+            data: { cardCount: await tx.card.count({ where: { deckId } }) },
+          });
+        }
+      } else {
+        for (const [deckId, removed] of perDeck) {
+          await tx.deck.update({
+            where: { id: deckId },
+            data: { cardCount: { decrement: removed } },
+          });
+        }
+      }
+      return { deleted: count };
+    });
+  }
+
   /** Appends cards at the end of the deck and keeps Deck.cardCount in sync. */
   private async append(
     deckId: string,
@@ -387,6 +448,7 @@ export function toWordDto(
     ...toCardDto(card),
     progress: progress ? toProgressDto(progress) : null,
     deckTitle: card.deck.title,
+    deckIcon: card.deck.icon,
     isOwner: canEdit(user, card.deck),
     isMastered: progress?.srsLevel === MASTERED_LEVEL,
     isLearned,

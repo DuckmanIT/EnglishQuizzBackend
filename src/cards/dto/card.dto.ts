@@ -310,6 +310,13 @@ export class WordDto extends CardListItemDto {
   @ApiProperty()
   deckTitle: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: "The deck's icon (DeckIcon); null = the default book",
+  })
+  deckIcon: string | null;
+
   @ApiProperty({ description: 'Whether the caller may edit the card' })
   isOwner: boolean;
 
@@ -324,8 +331,16 @@ export class WordCountsDto {
   @ApiProperty()
   total: number;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'At SRS level 5 (matureCards in /stats/overview)',
+  })
   mastered: number;
+
+  @ApiProperty({
+    description:
+      'Marked as learned ("Đã thuộc", the isLearned flag); unlearned = total - learned',
+  })
+  learned: number;
 }
 
 export class WordListDto {
@@ -343,7 +358,8 @@ export class WordListDto {
 
   @ApiProperty({
     type: WordCountsDto,
-    description: 'Over all the words in scope, whatever the filters',
+    description:
+      'Over all the words in scope, or in deckId when given; q and status do not change it',
   })
   counts: WordCountsDto;
 }
@@ -420,6 +436,26 @@ export class SetLearnedDto {
   @ValidateNested({ each: true })
   @Type(() => LearnedItemDto)
   items: LearnedItemDto[];
+}
+
+export class BulkDeleteCardsDto {
+  @ApiProperty({
+    type: [String],
+    format: 'uuid',
+    minItems: 1,
+    maxItems: 500,
+    description: 'Repeats are ignored',
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsUUID('all', { each: true })
+  cardIds: string[];
+}
+
+export class BulkDeleteCardsResultDto {
+  @ApiProperty({ description: 'Distinct cards deleted' })
+  deleted: number;
 }
 
 export class SetLearnedResultDto {

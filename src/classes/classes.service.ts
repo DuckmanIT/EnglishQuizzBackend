@@ -7,7 +7,13 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user.js';
-import { canRead, DecksService } from '../decks/decks.service.js';
+import {
+  canRead,
+  DecksService,
+  folderNotFound,
+  toDeckDto,
+} from '../decks/decks.service.js';
+import { FoldersService } from '../folders/folders.service.js';
 import type { Classroom, Deck, Prisma } from '../generated/prisma/client.js';
 import { pathNotFound } from '../paths/paths.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -19,7 +25,10 @@ import type {
   ClassDto,
   ClassListDto,
   ClassProgressDto,
+  ClassResourceDto,
+  CopyResourceResultDto,
   CreateAssignmentDto,
+  CreateResourceDto,
   CreateClassDto,
   JoinCodeDto,
   UpdateAssignmentDto,
@@ -31,10 +40,11 @@ import { toProgress } from './progress.js';
 const MAX_OWNED_CLASSES = 20;
 const MAX_MEMBERS = 50; // the owner included
 const MAX_ASSIGNMENTS = 100;
+const MAX_RESOURCES = 100;
 
 const classInclude = {
   owner: { select: publicUserSelect },
-  _count: { select: { members: true, assignments: true } },
+  _count: { select: { members: true, assignments: true, resources: true } },
 } satisfies Prisma.ClassroomInclude;
 
 const assignmentInclude = {
@@ -53,6 +63,16 @@ const MEMBER_ORDER = [
   { userId: 'asc' },
 ] satisfies Prisma.ClassMemberOrderByWithRelationInput[];
 
+const resourceInclude = {
+  deck: true,
+  folder: { select: { title: true, ownerId: true } },
+  path: { select: { slug: true, title: true } },
+} satisfies Prisma.ClassResourceInclude;
+
+type ResourceRow = Prisma.ClassResourceGetPayload<{
+  include: typeof resourceInclude;
+}>;
+
 type ClassRow = Prisma.ClassroomGetPayload<{ include: typeof classInclude }>;
 type AssignmentRow = Prisma.ClassAssignmentGetPayload<{
   include: typeof assignmentInclude;
@@ -64,6 +84,7 @@ export class ClassesService {
     private readonly prisma: PrismaService,
     private readonly decks: DecksService,
     private readonly progress: ClassProgressService,
+    private readonly folders: FoldersService,
   ) {}
 
   async list(user: AuthUser): Promise<ClassListDto> {
@@ -138,6 +159,10 @@ export class ClassesService {
           orderBy: MEMBER_ORDER,
         },
         assignments: { include: assignmentInclude, orderBy: ASSIGNMENT_ORDER },
+        resources: {
+          include: resourceInclude,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        },
       },
     });
     if (!row) throw classNotFound();
@@ -157,7 +182,79 @@ export class ClassesService {
         ...members.filter(({ role }) => role === 'MEMBER'),
       ],
       assignments: await this.toAssignmentDtos(user, row.assignments),
+      resources: await this.toResourceDtos(row.resources),
     };
+  }
+
+  /** The owner shares one of their folders or decks, or a deck of a learning path. */
+  async addResource(
+    user: AuthUser,
+    id: string,
+    dto: CreateResourceDto,
+  ): Promise<ClassResourceDto> {
+    await this.findOwned(user, id);
+    const target = await this.findResourceTarget(user, dto);
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Classroom" WHERE id = ${id}::uuid FOR NO KEY UPDATE`;
+      const duplicate = await tx.classResource.count({
+        where: target.folderId
+          ? { classId: id, folderId: target.folderId }
+          : { classId: id, deckId: target.deckId },
+      });
+      if (duplicate > 0) {
+        throw new ConflictException({
+          code: 'CLASS_RESOURCE_EXISTS',
+          message: 'This folder or deck is already shared in the class',
+        });
+      }
+      const count = await tx.classResource.count({ where: { classId: id } });
+      if (count >= MAX_RESOURCES) {
+        throw new UnprocessableEntityException({
+          code: 'CLASS_RESOURCE_LIMIT',
+          message: `At most ${MAX_RESOURCES} resources per class`,
+        });
+      }
+      return tx.classResource.create({
+        data: { classId: id, ...target, note: dto.note || null },
+        include: resourceInclude,
+      });
+    });
+    const [resource] = await this.toResourceDtos([created]);
+    return resource;
+  }
+
+  async removeResource(
+    user: AuthUser,
+    id: string,
+    resourceId: string,
+  ): Promise<void> {
+    await this.findOwned(user, id);
+    const { count } = await this.prisma.classResource.deleteMany({
+      where: { id: resourceId, classId: id },
+    });
+    if (count === 0) throw resourceNotFound();
+  }
+
+  /** Any member copies a resource into their own account, as a private deck or folder tree. */
+  async copyResource(
+    user: AuthUser,
+    id: string,
+    resourceId: string,
+  ): Promise<CopyResourceResultDto> {
+    await this.findJoined(user, id);
+    const resource = await this.prisma.classResource.findFirst({
+      where: { id: resourceId, classId: id },
+      include: { deck: true },
+    });
+    if (!resource) throw resourceNotFound();
+    if (resource.type === 'FOLDER') {
+      const folder = await this.folders.cloneWhole(user, resource.folderId!);
+      return { type: resource.type, deck: null, folder };
+    }
+    const copy = await this.prisma.$transaction((tx) =>
+      this.decks.copy(tx, user, resource.deck!, null),
+    );
+    return { type: resource.type, deck: toDeckDto(copy, user), folder: null };
   }
 
   async update(
@@ -379,6 +476,78 @@ export class ClassesService {
     });
   }
 
+  private async findResourceTarget(
+    user: AuthUser,
+    { folderId, deckId, pathDeckId, pathSlug }: CreateResourceDto,
+  ): Promise<{
+    type: 'FOLDER' | 'DECK' | 'PATH_DECK';
+    folderId?: string;
+    deckId?: string;
+    pathId?: string;
+  }> {
+    const sent = [folderId, deckId, pathDeckId].filter(Boolean).length;
+    if (sent !== 1 || (pathDeckId && !pathSlug)) {
+      throw new BadRequestException({
+        code: 'CLASS_RESOURCE_TARGET',
+        message:
+          'Send exactly one of folderId, deckId and pathDeckId (with pathSlug)',
+      });
+    }
+    if (folderId) {
+      const found = await this.prisma.folder.count({
+        where: { id: folderId, ownerId: user.id },
+      });
+      if (!found) throw folderNotFound();
+      return { type: 'FOLDER', folderId };
+    }
+    if (deckId) {
+      const found = await this.prisma.deck.count({
+        where: { id: deckId, ownerId: user.id },
+      });
+      if (!found) throw deckNotFound();
+      return { type: 'DECK', deckId };
+    }
+    const path = await this.prisma.learningPath.findFirst({
+      where: { slug: pathSlug, isSystem: true },
+      select: { id: true, items: { where: { deckId: pathDeckId } } },
+    });
+    if (!path) throw pathNotFound();
+    if (path.items.length === 0) throw deckNotFound();
+    return { type: 'PATH_DECK', deckId: pathDeckId, pathId: path.id };
+  }
+
+  private async toResourceDtos(
+    resources: ResourceRow[],
+  ): Promise<ClassResourceDto[]> {
+    const owners = [
+      ...new Set(
+        resources.flatMap(({ folder }) => (folder ? [folder.ownerId] : [])),
+      ),
+    ];
+    const forest = owners.length ? await this.folders.forest(owners) : null;
+    return resources.map((resource) => {
+      const { deck, folder, path } = resource;
+      const stats =
+        folder && forest
+          ? forest.stats(resource.folderId!, folder.ownerId)
+          : { deckCount: 1, cardCount: deck?.cardCount ?? 0 };
+      return {
+        id: resource.id,
+        type: resource.type,
+        title: folder?.title ?? deck?.title ?? '',
+        icon: deck?.icon ?? null,
+        folderId: resource.folderId,
+        deckId: resource.deckId,
+        pathSlug: path?.slug ?? null,
+        pathTitle: path?.title ?? null,
+        deckCount: stats.deckCount,
+        cardCount: stats.cardCount,
+        note: resource.note,
+        createdAt: resource.createdAt,
+      };
+    });
+  }
+
   private async toAssignmentDto(
     user: AuthUser,
     assignment: AssignmentRow,
@@ -408,6 +577,7 @@ export class ClassesService {
         pathId: path?.id ?? null,
         pathSlug: path?.slug ?? null,
         title: path?.title ?? visibleDeck?.title ?? null,
+        deckIcon: visibleDeck?.icon ?? null,
         isAvailable: available,
         note: assignment.note,
         dueAt: assignment.dueAt,
@@ -442,6 +612,20 @@ function classNotFound() {
   });
 }
 
+function resourceNotFound() {
+  return new NotFoundException({
+    code: 'CLASS_RESOURCE_NOT_FOUND',
+    message: 'Resource not found in this class',
+  });
+}
+
+function deckNotFound() {
+  return new NotFoundException({
+    code: 'DECK_NOT_FOUND',
+    message: 'Deck not found',
+  });
+}
+
 function codeInvalid() {
   return new NotFoundException({
     code: 'CLASS_CODE_INVALID',
@@ -466,6 +650,7 @@ function toClassDto(row: ClassRow, user: AuthUser): ClassDto {
     isOwner,
     memberCount: row._count.members,
     assignmentCount: row._count.assignments,
+    resourceCount: row._count.resources,
     joinCode: isOwner ? row.joinCode : null,
     createdAt: row.createdAt,
   };

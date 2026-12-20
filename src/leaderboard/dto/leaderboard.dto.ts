@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, Max, Min } from 'class-validator';
 import { PublicUserDto } from '../../users/public-user.js';
 
-export const METRICS = ['sessions', 'streak'] as const;
+export const METRICS = ['sessions', 'streak', 'currentStreak'] as const;
 export type LeaderboardMetric = (typeof METRICS)[number];
 export const PERIODS = ['week', 'all'] as const;
 export type LeaderboardPeriod = (typeof PERIODS)[number];
@@ -23,6 +24,13 @@ export class LeaderboardQueryDto {
   })
   @IsIn(PERIODS)
   period: LeaderboardPeriod = 'week';
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 200, default: 50 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit: number = 50;
 }
 
 export class LeaderboardRowDto {
@@ -34,7 +42,8 @@ export class LeaderboardRowDto {
 
   @ApiProperty({
     description:
-      'sessions: finished sessions of 5+ questions. streak: longest run of study days',
+      'sessions: finished sessions of 5+ questions. streak: longest run of study days. ' +
+      'currentStreak: the run of study days going on now (streak shields count)',
   })
   value: number;
 
@@ -54,14 +63,20 @@ export class LeaderboardDto {
     nullable: true,
     example: '2026-12-14',
     description:
-      "This week's Monday in the caller's time zone; null when period = all",
+      "This week's Monday in the caller's time zone; null when period = all or metric = currentStreak",
   })
   weekStart: string | null;
 
   @ApiProperty({
     type: [LeaderboardRowDto],
     description:
-      'At most 50 users with a value above 0. The caller is always included, after the 50th if need be',
+      'At most limit users with a value above 0. The caller is always included, after the last one if need be',
   })
   items: LeaderboardRowDto[];
+
+  @ApiProperty({
+    type: LeaderboardRowDto,
+    description: "The caller's own row, also when it has value 0",
+  })
+  me: LeaderboardRowDto;
 }

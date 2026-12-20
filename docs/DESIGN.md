@@ -42,6 +42,7 @@
 | 1b | Phiên học lưu DB, coin, chế độ `MIXED`, lịch sử luyện tập |
 | 2 | Lộ trình và script seed (nội dung tự soạn); danh sách từ qua mọi bộ và ghi chú của thẻ; AI tạo từ (có giới hạn lượt mỗi ngày) |
 | 3 | A: thư mục, chia sẻ, cộng đồng, xuất CSV. B: cài đặt luyện tập, gợi ý, thống kê, 6 cấp ghi nhớ. C: cửa hàng, xếp hạng. D: ba game, dịch câu, phát âm. E: lớp học. F: thêm nội dung lộ trình |
+| 4 | Biểu tượng emoji cho deck; xoá thẻ hàng loạt; tài liệu lớp học (thư mục, deck, deck của lộ trình) để thành viên sao chép; bảng xếp hạng lộ trình, `limit`/`me`/chuỗi hiện tại ở `/leaderboard`; vật phẩm hiệu ứng (meme khi đúng/sai, âm khi sai, âm gõ phím) |
 
 **Không làm:** thanh toán và gói Premium, đăng nhập Apple hay email. Những mục dưới đây còn nhắc tới chúng (hội thoại AI, subscription, `PlanGuard`) là thiết kế cũ, giữ lại để tham khảo.
 
@@ -110,6 +111,10 @@ model User {
   coinBalance   Int      @default(0)        // luôn bằng tổng CoinTransaction, database chặn số âm
   avatarId      String?                     // vật phẩm đang dùng, id trong src/shop/catalogue.ts
   backgroundId  String?
+  correctMemeId String?                     // hiệu ứng đang dùng: meme khi đúng, meme khi sai,
+  wrongMemeId   String?                     // âm khi sai, âm gõ phím
+  wrongSoundId  String?
+  typingSoundId String?
   createdAt     DateTime @default(now())
   identities    Identity[]
   subscription  Subscription?
@@ -145,6 +150,7 @@ model Deck {
   source      DeckSource @default(USER)
   visibility  Visibility @default(PRIVATE)
   coverUrl    String?
+  icon        String?                       // một trong 12 emoji (src/decks/deck-icons.ts); null = quyển sách mặc định
   cardCount   Int        @default(0)
   folderId    String?                       // luôn là thư mục của chính chủ deck
   publishedAt DateTime?                     // lần gần nhất chuyển sang PUBLIC
@@ -382,6 +388,19 @@ model ClassAssignment {        // đúng một trong hai: deckId hoặc pathId (
   @@unique([classId, pathId])
 }
 
+model ClassResource {          // tài liệu: FOLDER (folderId), DECK (deckId), PATH_DECK (deckId + pathId)
+  id        String   @id @default(uuid())
+  classId   String
+  type      ClassResourceType
+  folderId  String?
+  deckId    String?
+  pathId    String?
+  note      String?
+  createdAt DateTime @default(now())
+  @@unique([classId, folderId])
+  @@unique([classId, deckId])
+}
+
 model Subscription {
   id               String    @id @default(uuid())
   userId           String    @unique
@@ -576,7 +595,8 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | PATCH / DELETE | `/decks/:id` | Sửa / xoá (chỉ chủ sở hữu) |
 | POST | `/decks/:id/clone` | Clone deck hệ thống/public sang deck của tôi |
 | GET | `/cards?q=&status=&deckId=&page=&pageSize=` | Từ của mọi deck, mới nhất trước, có tìm kiếm và lọc |
-| PATCH | `/cards/learned` | Đánh dấu "đã thuộc" hàng loạt `{items: [{cardId, learned}]}` (1–500) |
+| PATCH | `/cards/learned` | Đánh dấu "đã thuộc" hàng loạt `{items: [{cardId, isLearned}]}` (1–500); một phần tử để đảo từng từ |
+| POST | `/cards/bulk-delete` | Xoá hàng loạt `{cardIds}` (1–500), tất cả hoặc không: 404 `CARD_NOT_FOUND` / 403 `DECK_FORBIDDEN` |
 | GET | `/decks/:id/cards` | Danh sách thẻ |
 | POST | `/decks/:id/cards` | Thêm thẻ (một hoặc nhiều) |
 | POST | `/decks/:id/cards/import` | Import CSV / dán văn bản "term - definition" |
@@ -585,13 +605,14 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 
 **Chi tiết đã hiện thực** (`src/decks/`, `src/cards/`):
 - **Quyền:** đọc được deck của mình, deck hệ thống (`source = SYSTEM`) và deck `PUBLIC`/`UNLISTED` của người khác. Chỉ chủ sở hữu sửa/xoá; admin sửa được deck hệ thống. Deck `PRIVATE` của người khác trả 404 `DECK_NOT_FOUND` (không lộ là có tồn tại); deck đọc được nhưng không sửa được trả 403 `DECK_FORBIDDEN`. `isOwner` trong response cho frontend biết có hiện nút sửa không.
+- **Biểu tượng:** `icon` là một trong 12 emoji `📚 📖 📝 ✏️ 📕 ⭐ 🎯 💡 🔥 💎 🎓 🌟` hoặc `null` (frontend vẽ quyển sách). Sao chép giữ nguyên. `GET /cards` trả kèm `deckIcon`.
 - **Clone:** tạo deck mới `PRIVATE`, `source = USER` của người gọi, copy toàn bộ thẻ theo thứ tự; sửa bản copy không ảnh hưởng bản gốc.
 - **Giới hạn:** 5.000 thẻ/deck (422 `DECK_CARD_LIMIT`), 500 thẻ/lần thêm, 2.000 dòng/lần import (422 `IMPORT_TOO_LARGE`), nội dung import ≤ 1 triệu ký tự (body JSON tối đa 4MB).
 - **Thêm thẻ** luôn nối vào cuối deck; `Deck.cardCount` cập nhật trong cùng transaction, khoá dòng deck để các request đồng thời không trùng `position` hay vượt giới hạn.
 - **Import** nhận JSON `{ content, delimiter?, hasHeader?, dryRun? }` (frontend đọc file rồi gửi text). Hỗ trợ TSV (Quizlet/Excel), CSV có dấu ngoặc kép, dấu `;`, và dòng `term - definition`; tự nhận dạng nếu `delimiter = auto`. Không có header thì cột theo thứ tự `term, definition, phonetic, partOfSpeech, example, exampleTrans, note, context` (`context` thêm sau nên đứng cuối); có header thì nhận cả tên tiếng Anh lẫn tiếng Việt (`từ`, `nghĩa`, `phiên âm`, `ngữ cảnh`, …). Dòng lỗi được bỏ qua và trả về kèm số dòng; `dryRun = true` chỉ trả bản xem trước. CSV hỏng (ngoặc kép không đóng) → 400 `IMPORT_PARSE_ERROR`.
 - **Danh sách thẻ** (`GET /decks/:id/cards`) kèm `progress` của **chính người gọi** cho từng thẻ (`state`, `due`, `lastReview`, `reps`, `lapses`), `null` nếu chưa học. Các endpoint thêm/sửa thẻ vẫn trả `CardDto` không có `progress`.
 - **Sửa thẻ:** gửi chuỗi rỗng cho trường tuỳ chọn (`phonetic`, `example`, `note`, …) để xoá trường đó.
-- **Từ của mọi deck** (`GET /cards`): cùng phạm vi với `GET /stats/overview`, tức deck của mình và deck đọc được đã học ít nhất một thẻ. `deckId` chỉ lọc trong phạm vi đó, nên deck đọc được mà chưa học cho danh sách rỗng; deck không đọc được → 404 `DECK_NOT_FOUND`. `q` tìm trong từ và nghĩa, không phân biệt hoa thường. `status`: `mastered` (như `matureCards`), `unmastered` (còn lại, gồm cả từ chưa học), `due`, `new`. `total` tính sau khi lọc; `counts` tính trên toàn phạm vi.
+- **Từ của mọi deck** (`GET /cards`): cùng phạm vi với `GET /stats/overview`, tức deck của mình và deck đọc được đã học ít nhất một thẻ. `deckId` chỉ lọc trong phạm vi đó, nên deck đọc được mà chưa học cho danh sách rỗng; deck không đọc được → 404 `DECK_NOT_FOUND`. `q` tìm trong từ và nghĩa, không phân biệt hoa thường. `status`: `mastered` (như `matureCards`), `unmastered` (còn lại, gồm cả từ chưa học), `due`, `new`. `total` tính sau khi lọc; `counts` tính trên toàn phạm vi, hoặc trong `deckId` nếu có (`q`, `status` không ảnh hưởng). `counts.learned` đếm theo cờ "Đã thuộc" (`LearnedCard`), `counts.mastered` theo cấp SRS 5.
 - **Ghi chú** (`note`) là của thẻ, không phải của từng người: ai đọc được deck cũng thấy, và sao chép deck thì chép theo.
 - **Xuất CSV:** cột giống import, có dòng tiêu đề và BOM. Ô bắt đầu bằng `=`, `+`, `-`, `@` được thêm `'` ở trước để bảng tính không chạy như công thức; import tự bỏ dấu này.
 
@@ -620,6 +641,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | GET | `/paths?group=&pinned=` | `{groups, items}`: luôn đủ 8 nhóm kèm số lộ trình, và các lộ trình theo bộ lọc kèm tiến độ của người gọi |
 | GET | `/paths/:slug` | Chi tiết lộ trình + danh sách deck theo thứ tự, kèm tiến độ từng deck |
 | PUT / DELETE | `/paths/:slug/pin` | Ghim / bỏ ghim, gọi lại nhiều lần được (204) |
+| GET | `/paths/:slug/leaderboard?limit=` | TOP người học lộ trình (1–100, mặc định 100) theo số thẻ đã thuộc rồi số thẻ đã học; `me` luôn có |
 
 - **Nhóm** là danh sách cố định trong `src/paths/path-groups.ts`: Theo level, THPT, IELTS, IELTS Nâng cao, TOEIC, Người nổi tiếng khuyên dùng, Người đi làm & Chuyên ngành, THCS & Tiểu học. Nhóm chưa có lộ trình vẫn được trả về với `pathCount = 0`.
 - **Tiến độ** không lưu riêng mà tính từ `CardProgress`: `progressPercent` = số thẻ đã thuộc (cấp SRS 5, cùng định nghĩa với `/stats`) / tổng số thẻ, làm tròn xuống. Mọi deck đều mở, không có khoá PRO.
@@ -675,14 +697,15 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 |---|---|---|
 | GET | `/shop` | Số coin, danh mục kèm `isOwned` và `isEquipped`, tấm chắn đang có hiệu lực |
 | POST | `/shop/items/:id/purchase` | Mua bằng coin, trả về như `GET /shop` |
-| PUT | `/me/equipment` | Đổi ảnh đại diện, hình nền; `null` để tháo |
-| GET | `/leaderboard?metric=sessions\|streak&period=week\|all` | Bảng xếp hạng |
+| PUT | `/me/equipment` | Áp dụng / gỡ ảnh đại diện, hình nền, meme khi đúng, meme khi sai, âm khi sai, âm gõ phím; `null` để gỡ |
+| GET | `/leaderboard?metric=sessions\|streak\|currentStreak&period=week\|all&limit=` | Bảng xếp hạng |
 
 **Chi tiết đã hiện thực** (`src/shop/`, `src/leaderboard/`, `src/stats/study-calendar.service.ts`):
 - **Danh mục** nằm trong `src/shop/catalogue.ts`, không có trong database. Thêm vật phẩm là thêm một dòng và một hình ở frontend. Không đổi hay xoá `id` đã bán. Giá 0 thì ai cũng có sẵn.
 - **Mua** nằm trong một transaction và khoá dòng `User`, nên mỗi người chỉ có một lượt mua chạy tại một thời điểm: gửi đồng thời chỉ trừ coin một lần. Ràng buộc duy nhất trên `ShopPurchase` và `CHECK ("coinBalance" >= 0)` là lớp chặn cuối.
 - **Tấm chắn chuỗi ngày** có hiệu lực 14 ngày kể từ ngày mua, bù ngày đầu tiên không học trong khoảng đó. Ngày được bù giữ chuỗi nhưng không cộng vào độ dài. Chỉ lưu lượt mua; ngày được bù luôn tính lại từ các ngày đã học theo múi giờ hiện tại của user, nên `/stats/overview`, `/shop` và bảng xếp hạng luôn khớp nhau.
-- **Xếp hạng:** `sessions` đếm phiên đã hoàn thành từ 5 câu, tuần bắt đầu 0 giờ thứ Hai theo múi giờ người gọi. `streak` dùng ngày học theo múi giờ của từng người, để khớp với thống kê của chính họ. Bằng giá trị thì bằng hạng. Tối đa 50 dòng, người gọi luôn có mặt.
+- **Xếp hạng:** `sessions` đếm phiên đã hoàn thành từ 5 câu, tuần bắt đầu 0 giờ thứ Hai theo múi giờ người gọi. `streak` dùng ngày học theo múi giờ của từng người, để khớp với thống kê của chính họ. `currentStreak` là chuỗi đang diễn ra (như `/stats/overview`), bỏ qua `period`. Bằng giá trị thì bằng hạng. `limit` 1–200 (mặc định 50), người gọi luôn có mặt và còn được trả riêng ở `me`.
+- **Vật phẩm hiệu ứng** (`CORRECT_MEME`, `WRONG_MEME`, `WRONG_SOUND`, `TYPING_SOUND`): backend chỉ bán và lưu cái đang dùng (`ShopDto.equipment`, `/me`). Hình meme và âm thanh do frontend tự vẽ, tự tổng hợp theo `id`.
 - Lỗi: 404 `SHOP_ITEM_NOT_FOUND`, 409 `SHOP_ALREADY_OWNED`, 409 `SHOP_NOT_ENOUGH_COINS`, 400 `SHOP_WRONG_SLOT`, 403 `SHOP_NOT_OWNED`.
 
 ### Lớp học
@@ -698,14 +721,18 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | POST | `/classes/:id/assignments` | Chủ | Giao `deckId` hoặc `pathId`, kèm `note`, `dueAt` |
 | PATCH / DELETE | `/classes/:id/assignments/:assignmentId` | Chủ | Sửa ghi chú, hạn / bỏ bài |
 | GET | `/classes/:id/progress` | Chủ | Tiến độ từng thành viên ở từng bài |
+| POST | `/classes/:id/resources` | Chủ | Đăng tài liệu: đúng một trong `folderId` (thư mục của mình), `deckId` (deck của mình), `pathDeckId` + `pathSlug` |
+| DELETE | `/classes/:id/resources/:resourceId` | Chủ | Gỡ tài liệu (thư mục, deck vẫn còn) |
+| POST | `/classes/:id/resources/:resourceId/copy` | Thành viên | Sao chép về tài khoản mình, riêng tư, đặt ở gốc |
 
 **Chi tiết đã hiện thực** (`src/classes/`):
 - **Quyền:** người ngoài lớp, kể cả người đã rời hay bị xoá và admin của app, nhận 404 `CLASS_NOT_FOUND` ở mọi đường dẫn. Thành viên làm việc của chủ lớp nhận 403 `CLASS_FORBIDDEN`. Thành viên không thấy email, tiến độ của nhau hay mã lớp.
 - **Xoá thành viên không tự đổi mã:** người đó còn mã cũ thì vào lại được, muốn chặn hẳn thì đổi mã.
 - **Bài giao không cấp quyền đọc deck.** Deck phải là `UNLISTED`, `PUBLIC` hoặc deck hệ thống, và vẫn theo quyền hiện tại của deck: chuyển về riêng tư thì `isAvailable = false` với cả lớp, chỉ chủ deck còn thấy tên. Xoá deck thì bài mất theo.
 - **Tiến độ** tính từ `CardProgress`, không lưu riêng, gồm cả từ đã học trước khi giao. `progressPercent` ở đây là số thẻ **đã học** / tổng số thẻ (khác với `/paths`, tính theo thẻ đã thuộc). `completedAt` là lần học đầu tiên của thẻ cuối cùng, lấy từ `ReviewLog`, nên ôn lại sau hạn không làm bài thành trễ. Thêm thẻ vào deck thì bài trở lại chưa xong.
-- **Giới hạn:** 50 người mỗi lớp (gồm chủ), 20 lớp mỗi chủ, 100 bài mỗi lớp; kiểm tra sau khi khoá dòng nên gửi đồng thời không vượt được.
-- Lỗi: 404 `CLASS_CODE_INVALID`, `CLASS_MEMBER_NOT_FOUND`, `CLASS_ASSIGNMENT_NOT_FOUND`; 409 `CLASS_FULL`, `CLASS_OWNER_CANNOT_LEAVE`, `CLASS_ALREADY_ASSIGNED`; 422 `CLASS_LIMIT`, `CLASS_ASSIGNMENT_LIMIT`; 400 `CLASS_ASSIGNMENT_TARGET`, `CLASS_DECK_PRIVATE`.
+- **Tài liệu** (giống luyentu.com: tài nguyên từ vựng có sẵn của chủ lớp, không phải file hay link): khác bài giao, đăng tài liệu **cấp quyền sao chép** cho thành viên, kể cả deck/thư mục riêng tư. Thành viên chỉ thấy tên và số liệu, không mở xem trực tiếp. Thư mục được sao cả cây (mọi thư mục con, mọi deck). Xoá thư mục/deck gốc thì tài liệu mất theo. `ClassDetailDto.resources`, mới nhất trước.
+- **Giới hạn:** 50 người mỗi lớp (gồm chủ), 20 lớp mỗi chủ, 100 bài và 100 tài liệu mỗi lớp; kiểm tra sau khi khoá dòng nên gửi đồng thời không vượt được.
+- Lỗi: 404 `CLASS_CODE_INVALID`, `CLASS_MEMBER_NOT_FOUND`, `CLASS_ASSIGNMENT_NOT_FOUND`; 409 `CLASS_FULL`, `CLASS_OWNER_CANNOT_LEAVE`, `CLASS_ALREADY_ASSIGNED`, `CLASS_RESOURCE_EXISTS`; 422 `CLASS_LIMIT`, `CLASS_ASSIGNMENT_LIMIT`, `CLASS_RESOURCE_LIMIT`; 400 `CLASS_ASSIGNMENT_TARGET`, `CLASS_DECK_PRIVATE`, `CLASS_RESOURCE_TARGET`; 404 `CLASS_RESOURCE_NOT_FOUND`.
 
 ### AI tạo từ
 | Method | Path | Mô tả |
