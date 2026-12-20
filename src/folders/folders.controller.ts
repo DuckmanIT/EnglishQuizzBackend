@@ -26,6 +26,7 @@ import {
   FolderDetailDto,
   FolderDto,
   FolderListDto,
+  FolderTreeDto,
   UpdateFolderDto,
 } from './dto/folder.dto.js';
 import { FoldersService } from './folders.service.js';
@@ -37,14 +38,29 @@ export class FoldersController {
   constructor(private readonly folders: FoldersService) {}
 
   @Get()
-  @ApiOkResponse({ type: FolderListDto, description: "The caller's folders" })
+  @ApiOkResponse({
+    type: FolderListDto,
+    description: "The caller's folders at every level, as a flat list",
+  })
   list(@CurrentUser() user: AuthUser): Promise<FolderListDto> {
     return this.folders.list(user);
   }
 
+  @Get('tree')
+  @ApiOkResponse({
+    type: FolderTreeDto,
+    description: "The caller's folders as a tree, with their decks",
+  })
+  tree(@CurrentUser() user: AuthUser): Promise<FolderTreeDto> {
+    return this.folders.tree(user);
+  }
+
   @Post()
   @ApiCreatedResponse({ type: FolderDto })
-  @ApiUnprocessableEntityResponse({ description: 'FOLDER_LIMIT' })
+  @ApiNotFoundResponse({ description: 'FOLDER_NOT_FOUND (parentId)' })
+  @ApiUnprocessableEntityResponse({
+    description: 'FOLDER_LIMIT, FOLDER_TOO_DEEP',
+  })
   create(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateFolderDto,
@@ -64,6 +80,9 @@ export class FoldersController {
 
   @Patch(':id')
   @ApiOkResponse({ type: FolderDto })
+  @ApiUnprocessableEntityResponse({
+    description: 'FOLDER_CYCLE, FOLDER_TOO_DEEP (parentId)',
+  })
   @ApiForbiddenResponse({ description: 'FOLDER_FORBIDDEN' })
   @ApiNotFoundResponse({ description: 'FOLDER_NOT_FOUND' })
   update(
@@ -76,7 +95,10 @@ export class FoldersController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiNoContentResponse({ description: 'The decks inside are kept' })
+  @ApiNoContentResponse({
+    description:
+      'Subfolders and decks inside move up to the parent folder (or the top level)',
+  })
   @ApiForbiddenResponse({ description: 'FOLDER_FORBIDDEN' })
   @ApiNotFoundResponse({ description: 'FOLDER_NOT_FOUND' })
   remove(
@@ -89,7 +111,8 @@ export class FoldersController {
   @Post(':id/clone')
   @ApiCreatedResponse({
     type: FolderDetailDto,
-    description: 'A private copy with the decks the caller can see',
+    description:
+      'A private copy, at the top level, of the folder, the subfolders and the decks the caller can see',
   })
   @ApiNotFoundResponse({ description: 'FOLDER_NOT_FOUND' })
   @ApiUnprocessableEntityResponse({ description: 'FOLDER_LIMIT' })

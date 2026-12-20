@@ -5,6 +5,7 @@ import {
   IsEnum,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -38,6 +39,17 @@ export class CreateFolderDto {
   @IsOptionalNotNull()
   @IsEnum(Visibility)
   visibility?: Visibility;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      "One of the caller's folders to put this one in; null = top level. On update, moves the folder with everything in it",
+  })
+  @IsOptional()
+  @IsUUID()
+  parentId?: string | null;
 }
 
 export class UpdateFolderDto extends PartialType(CreateFolderDto, {
@@ -65,8 +77,33 @@ export class FolderDto {
   @ApiProperty({ enum: Visibility, enumName: 'Visibility' })
   visibility: Visibility;
 
-  @ApiProperty({ description: 'Decks the caller can see' })
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Parent folder; null = top level',
+  })
+  parentId: string | null;
+
+  @ApiProperty({ description: 'Level of the folder: 1 = top level, at most 5' })
+  depth: number;
+
+  @ApiProperty({ description: 'Direct subfolders the caller can see' })
+  childCount: number;
+
+  @ApiProperty({
+    description:
+      'Decks the caller can see in this folder and all the subfolders they can see',
+  })
   deckCount: number;
+
+  @ApiProperty({ description: 'Cards in the decks counted by deckCount' })
+  cardCount: number;
+
+  @ApiProperty({
+    description: 'Decks the caller can see directly in this folder',
+  })
+  directDeckCount: number;
 
   @ApiProperty()
   isOwner: boolean;
@@ -81,9 +118,33 @@ export class FolderDto {
   updatedAt: Date;
 }
 
+export class FolderCrumbDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty()
+  title: string;
+}
+
 export class FolderDetailDto extends FolderDto {
-  @ApiProperty({ type: [DeckDto], description: 'Decks the caller can see' })
+  @ApiProperty({
+    type: [DeckDto],
+    description: 'Decks the caller can see directly in this folder',
+  })
   decks: DeckDto[];
+
+  @ApiProperty({
+    type: [FolderDto],
+    description: 'Direct subfolders the caller can see, by title',
+  })
+  children: FolderDto[];
+
+  @ApiProperty({
+    type: [FolderCrumbDto],
+    description:
+      'Ancestors from the top level down to the parent ([] at the top level). Others only get the unbroken chain of non-private ancestors above the folder',
+  })
+  breadcrumb: FolderCrumbDto[];
 
   @ApiProperty({
     description: 'Private decks others do not see; always 0 for non-owners',
@@ -94,4 +155,32 @@ export class FolderDetailDto extends FolderDto {
 export class FolderListDto {
   @ApiProperty({ type: [FolderDto] })
   items: FolderDto[];
+}
+
+export class FolderTreeNodeDto extends FolderDto {
+  @ApiProperty({
+    type: () => [FolderTreeNodeDto],
+    description: 'Subfolders, by title',
+  })
+  children: FolderTreeNodeDto[];
+
+  @ApiProperty({
+    type: [DeckDto],
+    description: 'Decks directly in this folder, by title',
+  })
+  decks: DeckDto[];
+}
+
+export class FolderTreeDto {
+  @ApiProperty({
+    type: [FolderTreeNodeDto],
+    description: 'Top-level folders, by title',
+  })
+  folders: FolderTreeNodeDto[];
+
+  @ApiProperty({
+    type: [DeckDto],
+    description: 'Decks in no folder, by title',
+  })
+  decks: DeckDto[];
 }

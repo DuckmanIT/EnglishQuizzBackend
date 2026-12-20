@@ -162,12 +162,15 @@ model Deck {
 model Folder {                 // nhóm deck của một người, quyền độc lập với quyền từng deck
   id          String     @id @default(uuid())
   ownerId     String
+  parentId    String?                       // null = gốc; luôn là thư mục của cùng chủ, tối đa 5 cấp
   title       String
   description String?
   visibility  Visibility @default(PRIVATE)
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   owner       User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parent      Folder?    @relation("FolderTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Folder[]   @relation("FolderTree")
   decks       Deck[]
 }
 
@@ -595,19 +598,21 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 ### Thư mục & Cộng đồng
 | Method | Path | Mô tả |
 |---|---|---|
-| GET / POST | `/folders` | Thư mục của tôi / tạo thư mục |
-| GET / PATCH / DELETE | `/folders/:id` | Chi tiết kèm deck / sửa / xoá (deck bên trong vẫn còn) |
-| POST | `/folders/:id/clone` | Sao chép thư mục và các deck xem được, tất cả thành riêng tư |
+| GET / POST | `/folders` | Mọi thư mục của tôi (phẳng, mọi cấp) / tạo thư mục, `parentId` để tạo thư mục con |
+| GET | `/folders/tree` | Cây thư mục của tôi kèm deck từng thư mục và deck không thuộc thư mục (ô chọn ở Luyện tập, hộp "Chuyển tới") |
+| GET / PATCH / DELETE | `/folders/:id` | Chi tiết kèm thư mục con, breadcrumb, deck / sửa, `parentId` để chuyển / xoá (thư mục con và deck bên trong lên thư mục cha) |
+| POST | `/folders/:id/clone` | Sao chép cả cây thư mục và các deck xem được, tất cả thành riêng tư, đặt ở gốc |
 | GET | `/community/decks?q=&sort=featured\|newest` | Deck `PUBLIC` của mọi người |
-| GET | `/community/folders?q=` | Thư mục `PUBLIC` |
+| GET | `/community/folders?q=` | Thư mục `PUBLIC` mà thư mục cha không `PUBLIC` (gốc của nhánh công khai) |
 | PUT / DELETE | `/decks/:id/vote` | Bình chọn / bỏ bình chọn |
 
 **Chi tiết đã hiện thực** (`src/folders/`, `src/community/`):
 - Mỗi deck nằm trong tối đa một thư mục (`Deck.folderId`), đổi bằng `PATCH /decks/:id`. Chỉ vào được thư mục của chính chủ deck. `folderId` không trả cho người khác.
 - **Quyền của thư mục và của deck độc lập nhau.** Người khác mở thư mục được chia sẻ chỉ thấy các deck không `PRIVATE`, nên chia sẻ thư mục không làm lộ deck riêng tư. Muốn đổi luôn các deck bên trong thì `PATCH /folders/:id` với `applyToDecks: true`.
+- **Thư mục lồng nhau** (cố ý khác luyentu.com vốn chỉ một cấp): tối đa 5 cấp (gốc = cấp 1), không cho chuyển vào chính nó hay thư mục con cháu. Thư mục con theo quyền của chính nó: người khác chỉ đi xuống qua thư mục con không `PRIVATE`. `deckCount`/`cardCount` của thư mục tính cả cây người gọi xem được, `directDeckCount` chỉ deck nằm thẳng trong. Cây được tính trong bộ nhớ (`src/folders/folder-tree.ts`); tạo/chuyển/xoá khoá dòng `User` của chủ để hai thao tác song song không tạo vòng. `applyToDecks` chỉ áp cho deck nằm thẳng trong thư mục.
 - Mỗi người một phiếu cho mỗi deck công khai của người khác (`DeckVote`). "Nổi bật" xếp theo số phiếu rồi tới `publishedAt`, lần gần nhất deck chuyển sang công khai.
 - Người khác chỉ thấy `PublicUserDto` (`src/users/public-user.ts`), không bao giờ có email.
-- Lỗi: 404 `FOLDER_NOT_FOUND`, 403 `FOLDER_FORBIDDEN`, 422 `FOLDER_LIMIT` (200 thư mục), 400 `DECK_VOTE_OWN`, 400 `DECK_NOT_PUBLIC`.
+- Lỗi: 404 `FOLDER_NOT_FOUND`, 403 `FOLDER_FORBIDDEN`, 422 `FOLDER_LIMIT` (200 thư mục, mọi cấp, tính cả khi sao chép cây), 422 `FOLDER_TOO_DEEP`, 422 `FOLDER_CYCLE`, 400 `DECK_VOTE_OWN`, 400 `DECK_NOT_PUBLIC`.
 
 ### Catalog / Lộ trình
 | Method | Path | Mô tả |
