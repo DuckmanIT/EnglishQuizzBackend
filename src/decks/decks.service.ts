@@ -163,6 +163,7 @@ export class DecksService {
         definition: card.definition,
         phonetic: card.phonetic,
         partOfSpeech: card.partOfSpeech,
+        context: card.context,
         example: card.example,
         exampleTrans: card.exampleTrans,
         note: card.note,

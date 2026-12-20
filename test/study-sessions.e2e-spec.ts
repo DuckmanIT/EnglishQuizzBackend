@@ -152,6 +152,7 @@ describe('Study sessions and coins (e2e)', () => {
         mode: 'MIXED',
         isPractice: false,
         questions: [],
+        leftOut: { total: 0, notDue: 0, dailyNewLimit: 0, sessionLimit: 0 },
       });
       expect(await t.prisma.studySession.count()).toBe(0);
     });

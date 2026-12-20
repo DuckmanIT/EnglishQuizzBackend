@@ -50,8 +50,25 @@ describe('cleanWords', () => {
         partOfSpeech: null,
         example: null,
         exampleTrans: null, // no translation without its sentence
+        context: null,
         sourceWord: null,
       },
+    ]);
+  });
+
+  it('keeps a context sentence only when it holds the term', () => {
+    const { words } = cleanWords(
+      [
+        draft('handle', { context: 'Khi Handle nó, bạn phải nhẹ tay.' }),
+        draft('river', { context: 'Câu này không có từ cần học.' }),
+        draft('lake', { context: 'x lake '.repeat(80) }),
+      ],
+      { text: 't' },
+    );
+    expect(words.map(({ context }) => context)).toEqual([
+      'Khi Handle nó, bạn phải nhẹ tay.',
+      null,
+      null, // too long
     ]);
   });
 

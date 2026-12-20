@@ -9,6 +9,7 @@ const card = (term: string, extra: object = {}) => ({
   example: null,
   exampleTrans: null,
   note: null,
+  context: null,
   ...extra,
 });
 
@@ -17,8 +18,8 @@ describe('toCardCsv', () => {
     expect(
       toCardCsv([card('say "hi"', { definition: 'chào, hỏi', note: 'a\nb' })]),
     ).toBe(
-      '﻿term,definition,phonetic,partOfSpeech,example,exampleTrans,note\r\n' +
-        '"say ""hi""","chào, hỏi",,,,,"a\nb"\r\n',
+      '﻿term,definition,phonetic,partOfSpeech,example,exampleTrans,note,context\r\n' +
+        '"say ""hi""","chào, hỏi",,,,,"a\nb",\r\n',
     );
   });
 
@@ -32,6 +33,7 @@ describe('toCardCsv', () => {
       card('-ing', { example: "'tis fine", exampleTrans: 'dòng 1\ndòng 2' }),
       card("'=already quoted"),
       card('a;b c - d', { phonetic: '/x/', partOfSpeech: 'noun' }),
+      card('handle', { context: 'Khi handle nó, phải nhẹ tay.' }),
     ];
     const parsed = parseCardImport(toCardCsv(cards), { hasHeader: true });
     expect(parsed.errors).toEqual([]);

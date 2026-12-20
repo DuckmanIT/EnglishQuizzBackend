@@ -19,6 +19,8 @@ const cardSchema = z.strictObject({
   partOfSpeech: text(MAX.partOfSpeech),
   phonetic: text(MAX.phonetic).regex(/^\/.+\/$/, 'must be between slashes'),
   definition: text(MAX.definition),
+  // Optional: a Vietnamese sentence with the term in it, shown on the front of the card.
+  context: text(MAX.context).optional(),
   example: text(MAX.example),
   exampleTrans: text(MAX.exampleTrans),
 });
@@ -146,6 +148,7 @@ export async function seedPath(
           definition: card.definition,
           phonetic: card.phonetic,
           partOfSpeech: card.partOfSpeech,
+          context: card.context ?? null,
           example: card.example,
           exampleTrans: card.exampleTrans,
           position: index,

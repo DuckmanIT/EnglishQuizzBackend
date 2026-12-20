@@ -7,6 +7,7 @@ export interface CardDraft {
   definition: string;
   phonetic?: string;
   partOfSpeech?: string;
+  context?: string;
   example?: string;
   exampleTrans?: string;
   note?: string;
@@ -36,6 +37,8 @@ export const POSITIONAL: Field[] = [
   'example',
   'exampleTrans',
   'note',
+  // Added later, so it goes last: text pasted in the old column order still imports the same.
+  'context',
 ];
 
 export const FIELD_MAX_LENGTH: Record<Field, number> = {
@@ -43,6 +46,7 @@ export const FIELD_MAX_LENGTH: Record<Field, number> = {
   definition: 1000,
   phonetic: 100,
   partOfSpeech: 50,
+  context: 500,
   example: 500,
   exampleTrans: 500,
   note: 500,
@@ -70,6 +74,10 @@ const HEADER_ALIASES: Record<string, Field> = {
   exampletrans: 'exampleTrans',
   exampletranslation: 'exampleTrans',
   'dịch ví dụ': 'exampleTrans',
+  context: 'context',
+  contextsentence: 'context',
+  ngữcảnh: 'context',
+  ngucanh: 'context',
   note: 'note',
   notes: 'note',
   'ghi chú': 'note',

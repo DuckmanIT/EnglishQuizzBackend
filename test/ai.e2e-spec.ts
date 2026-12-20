@@ -51,6 +51,7 @@ describe('AI words (e2e)', () => {
       phonetic: '/ˈrɪvə/',
       partOfSpeech: 'noun',
       definition: 'con sông',
+      context: expect.stringContaining('river'),
       example: expect.stringContaining('river'),
       exampleTrans: expect.any(String),
       sourceWord: null,

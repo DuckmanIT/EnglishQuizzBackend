@@ -51,6 +51,19 @@ export class CardInputDto {
   @MaxLength(MAX.partOfSpeech)
   partOfSpeech?: string;
 
+  @ApiPropertyOptional({
+    maxLength: MAX.context,
+    description:
+      'A Vietnamese sentence with the English term in it, shown on the front of the card',
+    example:
+      'Bức tượng rất dễ vỡ. Khi handle nó, bạn phải dùng cả hai tay và thật nhẹ nhàng.',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(MAX.context)
+  context?: string;
+
   @ApiPropertyOptional({ maxLength: MAX.example })
   @IsOptional()
   @Transform(trim)
@@ -110,7 +123,7 @@ export class ImportCardsDto {
   @ApiProperty({
     description:
       'File content (CSV/TSV) or pasted text. Columns without a header: term, definition, ' +
-      'phonetic, partOfSpeech, example, exampleTrans, note.',
+      'phonetic, partOfSpeech, example, exampleTrans, note, context.',
     maxLength: 1_000_000,
   })
   @IsString()
@@ -159,6 +172,14 @@ export class CardDto {
 
   @ApiProperty({ type: String, nullable: true })
   partOfSpeech: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'A Vietnamese sentence with the English term in it, shown on the front of the card',
+  })
+  context: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   example: string | null;
@@ -327,6 +348,9 @@ export class ImportCardDraftDto {
 
   @ApiPropertyOptional()
   partOfSpeech?: string;
+
+  @ApiPropertyOptional()
+  context?: string;
 
   @ApiPropertyOptional()
   example?: string;

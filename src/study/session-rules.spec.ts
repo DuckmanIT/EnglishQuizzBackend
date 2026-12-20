@@ -4,6 +4,7 @@ import {
   firstAnswers,
   fitsMode,
   questionModes,
+  queueLeftOut,
   sessionReward,
 } from './session-rules.js';
 
@@ -113,5 +114,44 @@ describe('questionModes', () => {
       'MULTIPLE_CHOICE',
       'FLIP',
     ]);
+  });
+});
+
+describe('queueLeftOut', () => {
+  const counts = {
+    dueCount: 0,
+    dueTaken: 0,
+    studiedCount: 0,
+    newTotal: 0,
+    newTaken: 0,
+    newRemainingToday: 20,
+  };
+
+  it('a new deck of 23 words with 20 new words allowed a day', () => {
+    expect(queueLeftOut({ ...counts, newTotal: 23, newTaken: 20 })).toEqual({
+      total: 3,
+      notDue: 0,
+      dailyNewLimit: 3,
+      sessionLimit: 0,
+    });
+  });
+
+  it('blames the session limit for due and allowed new words that did not fit', () => {
+    expect(
+      queueLeftOut({
+        dueCount: 30,
+        dueTaken: 20,
+        studiedCount: 40,
+        newTotal: 5,
+        newTaken: 0,
+        newRemainingToday: 3,
+      }),
+    ).toEqual({ total: 25, notDue: 10, dailyNewLimit: 2, sessionLimit: 13 });
+  });
+
+  it('is all zero when everything fits', () => {
+    expect(
+      queueLeftOut({ ...counts, dueCount: 2, dueTaken: 2, studiedCount: 2 }),
+    ).toEqual({ total: 0, notDue: 0, dailyNewLimit: 0, sessionLimit: 0 });
   });
 });

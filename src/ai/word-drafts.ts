@@ -15,6 +15,7 @@ const draftSchema = z.object({
   definition: required(MAX.definition),
   phonetic: optional(MAX.phonetic),
   partOfSpeech: z.enum(PARTS_OF_SPEECH).nullable().catch(null),
+  context: optional(MAX.context),
   example: optional(MAX.example),
   exampleTrans: optional(MAX.exampleTrans),
   sourceWord: z.string().nullable().catch(null),
@@ -60,6 +61,11 @@ export function cleanWords(
     words.push({
       ...draft,
       exampleTrans: draft.example ? draft.exampleTrans : null,
+      // A context sentence without the English word teaches nothing.
+      context:
+        draft.context && toKey(draft.context).includes(toKey(draft.term))
+          ? draft.context
+          : null,
       sourceWord,
     });
   }

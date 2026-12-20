@@ -100,6 +100,23 @@ it.each(['partOfSpeech', 'phonetic', 'definition', 'example', 'exampleTrans'])(
   },
 );
 
+describe('context sentence', () => {
+  it('is optional, and must hold the term when given', () => {
+    const path = pathWith([
+      card('handle', { context: 'Khi handle nó, bạn phải nhẹ tay.' }),
+      card('cat', { context: 'Câu này thiếu từ.' }),
+      card('dog'),
+    ]);
+    expect(path.decks[0].cards[2].context).toBeUndefined();
+    expect(findContentProblems(path)).toEqual([
+      'demo / deck-1 / cat: the context does not contain the term',
+    ]);
+    expect(() =>
+      pathWith([card('cat', { context: 'cat '.repeat(200) })]),
+    ).toThrow(/Invalid/);
+  });
+});
+
 describe('the real files', () => {
   const paths = readSeedPaths();
 

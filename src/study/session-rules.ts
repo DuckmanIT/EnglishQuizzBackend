@@ -139,3 +139,39 @@ export function questionModes(
       : MIXED_STUDIED[studied++ % MIXED_STUDIED.length],
   );
 }
+
+/** Words of a scope that a session left out, by reason. */
+export interface LeftOut {
+  total: number;
+  notDue: number;
+  dailyNewLimit: number;
+  sessionLimit: number;
+}
+
+/**
+ * Why words of a QUEUE scope are not in the session: studied ones not due yet, new ones over today's
+ * allowance, and the rest (due or new) over the session limit.
+ */
+export function queueLeftOut(counts: {
+  dueCount: number;
+  dueTaken: number;
+  studiedCount: number;
+  newTotal: number;
+  newTaken: number;
+  newRemainingToday: number;
+}): LeftOut {
+  const notDue = Math.max(counts.studiedCount - counts.dueCount, 0);
+  const dailyNewLimit = Math.max(counts.newTotal - counts.newRemainingToday, 0);
+  const sessionLimit = Math.max(
+    counts.dueCount -
+      counts.dueTaken +
+      (counts.newTotal - dailyNewLimit - counts.newTaken),
+    0,
+  );
+  return {
+    total: notDue + dailyNewLimit + sessionLimit,
+    notDue,
+    dailyNewLimit,
+    sessionLimit,
+  };
+}
