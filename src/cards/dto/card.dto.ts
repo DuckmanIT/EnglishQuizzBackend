@@ -331,8 +331,16 @@ export class WordCountsDto {
   @ApiProperty()
   total: number;
 
-  @ApiProperty()
+  @ApiProperty({
+    description: 'At SRS level 5 (matureCards in /stats/overview)',
+  })
   mastered: number;
+
+  @ApiProperty({
+    description:
+      'Marked as learned ("Đã thuộc", the isLearned flag); unlearned = total - learned',
+  })
+  learned: number;
 }
 
 export class WordListDto {
@@ -350,7 +358,8 @@ export class WordListDto {
 
   @ApiProperty({
     type: WordCountsDto,
-    description: 'Over all the words in scope, whatever the filters',
+    description:
+      'Over all the words in scope, or in deckId when given; q and status do not change it',
   })
   counts: WordCountsDto;
 }

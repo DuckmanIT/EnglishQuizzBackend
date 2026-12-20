@@ -119,32 +119,40 @@ export class CardsService {
   ): Promise<WordListDto> {
     if (query.deckId) await this.decks.findReadable(user, query.deckId);
 
-    const scope: Prisma.CardWhereInput = { deck: studiedDeck(user.id) };
+    const scope: Prisma.CardWhereInput = {
+      AND: [
+        { deck: studiedDeck(user.id) },
+        query.deckId ? { deckId: query.deckId } : {},
+      ],
+    };
     const where: Prisma.CardWhereInput = {
       AND: [
         scope,
-        query.deckId ? { deckId: query.deckId } : {},
         query.q ? textSearch(query.q, ['term', 'definition']) : {},
         statusWhere(user.id, query.status),
       ],
     };
-    const [cards, total, inScope, mastered] = await this.prisma.$transaction([
-      this.prisma.card.findMany({
-        where,
-        include: {
-          deck: true,
-          progress: { where: { userId: user.id } },
-          learned: { where: { userId: user.id } },
-        },
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        ...paginationArgs(query),
-      }),
-      this.prisma.card.count({ where }),
-      this.prisma.card.count({ where: scope }),
-      this.prisma.card.count({
-        where: { AND: [scope, statusWhere(user.id, 'mastered')] },
-      }),
-    ]);
+    const [cards, total, inScope, mastered, learned] =
+      await this.prisma.$transaction([
+        this.prisma.card.findMany({
+          where,
+          include: {
+            deck: true,
+            progress: { where: { userId: user.id } },
+            learned: { where: { userId: user.id } },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          ...paginationArgs(query),
+        }),
+        this.prisma.card.count({ where }),
+        this.prisma.card.count({ where: scope }),
+        this.prisma.card.count({
+          where: { AND: [scope, statusWhere(user.id, 'mastered')] },
+        }),
+        this.prisma.card.count({
+          where: { AND: [scope, { learned: { some: { userId: user.id } } }] },
+        }),
+      ]);
 
     return {
       items: cards.map(({ progress: [progress], learned, ...card }) =>
@@ -153,7 +161,7 @@ export class CardsService {
       page: query.page,
       pageSize: query.pageSize,
       total,
-      counts: { total: inScope, mastered },
+      counts: { total: inScope, mastered, learned },
     };
   }
 

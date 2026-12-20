@@ -106,7 +106,7 @@ describe('Words across decks and card notes (e2e)', () => {
         page: 1,
         pageSize: 50,
         total: 3,
-        counts: { total: 3, mastered: 1 },
+        counts: { total: 3, mastered: 1, learned: 0 },
       });
       expect(res.body.items.map((i: { term: string }) => i.term)).toEqual([
         'three',
@@ -165,7 +165,7 @@ describe('Words across decks and card notes (e2e)', () => {
         expect(await terms(query)).toEqual([]);
       }
       const res = await words().expect(200);
-      expect(res.body.counts).toEqual({ total: 0, mastered: 0 });
+      expect(res.body.counts).toEqual({ total: 0, mastered: 0, learned: 0 });
       const denied = await words({ deckId: secret.id }).expect(404);
       expect(denied.body.code).toBe('DECK_NOT_FOUND');
       expect(await terms({}, bob.auth)).toHaveLength(2);
@@ -192,6 +192,7 @@ describe('Words across decks and card notes (e2e)', () => {
       expect(res.body.counts).toEqual({
         total: overview.body.totalCards,
         mastered: overview.body.matureCards,
+        learned: 0,
       });
     });
 
@@ -213,7 +214,7 @@ describe('Words across decks and card notes (e2e)', () => {
       expect(await terms({ q: ' ' })).toHaveLength(5);
     });
 
-    it('filters by each status, with counts that ignore the filters', async () => {
+    it('filters by each status, with counts that only follow the deck', async () => {
       const deck = await deckOf(alice.userId, [
         'never',
         'mastered',
@@ -255,7 +256,33 @@ describe('Words across decks and card notes (e2e)', () => {
         { term: 'mastered due', isMastered: true },
       ]);
       expect(res.body.total).toBe(1);
-      expect(res.body.counts).toEqual({ total: 7, mastered: 3 });
+      expect(res.body.counts).toEqual({ total: 6, mastered: 2, learned: 0 });
+      const all = await words({ status: 'mastered', q: 'due' }).expect(200);
+      expect(all.body.counts).toEqual({ total: 7, mastered: 3, learned: 0 });
+    });
+
+    it('counts the words marked as learned, apart from the SRS level', async () => {
+      const deck = await deckOf(alice.userId, ['a', 'b', 'c']);
+      await deckOf(alice.userId, ['d']);
+      await study('a', { scheduledDays: 21 }); // mastered, not marked
+      const ids = await t.prisma.card.findMany({
+        where: { term: { in: ['b', 'c', 'd'] } },
+        select: { id: true },
+      });
+      await http()
+        .patch('/api/v1/cards/learned')
+        .set('Authorization', alice.auth)
+        .send({ items: ids.map(({ id }) => ({ cardId: id, isLearned: true })) })
+        .expect(200);
+      // Bob's flags change nothing for Alice.
+      await t.prisma.learnedCard.create({
+        data: { userId: bob.userId, cardId: deck.cards[0].id },
+      });
+
+      const all = await words().expect(200);
+      expect(all.body.counts).toEqual({ total: 4, mastered: 1, learned: 3 });
+      const one = await words({ deckId: deck.id, q: 'zzz' }).expect(200);
+      expect(one.body.counts).toEqual({ total: 3, mastered: 1, learned: 2 });
     });
 
     it('pages through the words in a stable order', async () => {
