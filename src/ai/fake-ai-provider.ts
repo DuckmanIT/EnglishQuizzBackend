@@ -59,6 +59,7 @@ function draft(
     phonetic,
     partOfSpeech,
     definition,
+    context: `Đây là câu ngữ cảnh có từ ${term} ở giữa.`,
     example: `This is a sample sentence with "${term}".`,
     exampleTrans: `Đây là câu mẫu có từ "${term}".`,
     sourceWord,

@@ -100,6 +100,14 @@ export class AiWordDto {
   @ApiProperty({ description: 'Meaning in Vietnamese' })
   definition: string;
 
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'A Vietnamese sentence with the term left in English, shown on the front of the card',
+  })
+  context: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   example: string | null;
 

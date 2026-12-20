@@ -187,6 +187,7 @@ model Card {
   definition  String                       // nghĩa
   phonetic    String?                      // IPA / pinyin / romaji
   partOfSpeech String?
+  context     String?                      // ngữ cảnh: câu tiếng Việt chèn nguyên từ tiếng Anh, hiện ở mặt trước, tối đa 500 ký tự
   example     String?
   exampleTrans String?
   note         String?                      // ghi chú tự do, tối đa 500 ký tự
@@ -450,7 +451,9 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
   - `RHYTHM_TYPE`, `TRANSLATE`, `PRONUNCIATION` không đo trí nhớ nghĩa nên không đổi lịch của từ đã học, và từ mới được HARD là cao nhất. Từ đến hạn vì vậy vẫn đến hạn, nên các phiên này luôn là luyện tự do để mức 100 coin mỗi ngày có tác dụng.
   - Coin: RHYTHM_TYPE 10, QUICK_CHOICE 10, WORD_BUILD 15, TRANSLATE 20, PRONUNCIATION 10.
 - **Lịch sử luyện tập:** `GET /study/sessions` trả các phiên đã hoàn thành, mới nhất trước. Số liệu không đổi khi thẻ hay deck bị xoá sau đó. `deckId` và `deckTitle` là `null` nếu học nhiều deck, deck đã xoá, hoặc chủ deck đã chuyển sang riêng tư. Phiên học cả lộ trình có `pathId` và `pathTitle`.
-- `POST /study/answers` trả `{ correct, rating, expected, distance?, state, due, scheduledDays }`; lỗi `STUDY_RATING_REQUIRED` (FLIP thiếu rating), `STUDY_ANSWER_REQUIRED`, `CARD_NOT_FOUND`.
+- **Từ không vào phiên** (`leftOut` trong kết quả `POST /study/sessions`, `null` khi `replayOf`): số từ trong phạm vi hợp chế độ mà không có trong phiên, chia theo lý do: `notDue` (đã học, chưa đến hạn), `dailyNewLimit` (từ mới vượt hạn mức hôm nay), `sessionLimit` (vượt `limit`). Với `pool: "QUEUE"` mặc định, bộ 23 từ mới chỉ ra 20 câu vì `limit` mặc định 20 và `dailyNewLimit` mặc định 20; muốn học cả bộ thì gửi `pool: "ALL"` với `limit` (tối đa 100) không nhỏ hơn số từ.
+- **Ngữ cảnh** (`Card.context`): hiện trong `prompt.context` chỉ khi prompt là term (FLIP, MULTIPLE_CHOICE, QUICK_CHOICE, MATCH, PRONUNCIATION), không bao giờ ở chế độ gõ hay ghép chữ vì câu chứa đáp án.
+- `POST /study/answers` trả `{ correct, rating, expected, distance?, state, due, scheduledDays, card }`, `card` là cả thẻ để hiện mọi mặt sau khi trả lời (chế độ gõ gộp với flashcard); lỗi `STUDY_RATING_REQUIRED` (FLIP thiếu rating), `STUDY_ANSWER_REQUIRED`, `CARD_NOT_FOUND`.
 
 ---
 
@@ -504,7 +507,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 - **Clone:** tạo deck mới `PRIVATE`, `source = USER` của người gọi, copy toàn bộ thẻ theo thứ tự; sửa bản copy không ảnh hưởng bản gốc.
 - **Giới hạn:** 5.000 thẻ/deck (422 `DECK_CARD_LIMIT`), 500 thẻ/lần thêm, 2.000 dòng/lần import (422 `IMPORT_TOO_LARGE`), nội dung import ≤ 1 triệu ký tự (body JSON tối đa 4MB).
 - **Thêm thẻ** luôn nối vào cuối deck; `Deck.cardCount` cập nhật trong cùng transaction, khoá dòng deck để các request đồng thời không trùng `position` hay vượt giới hạn.
-- **Import** nhận JSON `{ content, delimiter?, hasHeader?, dryRun? }` (frontend đọc file rồi gửi text). Hỗ trợ TSV (Quizlet/Excel), CSV có dấu ngoặc kép, dấu `;`, và dòng `term - definition`; tự nhận dạng nếu `delimiter = auto`. Không có header thì cột theo thứ tự `term, definition, phonetic, partOfSpeech, example, exampleTrans, note`; có header thì nhận cả tên tiếng Anh lẫn tiếng Việt (`từ`, `nghĩa`, `phiên âm`, …). Dòng lỗi được bỏ qua và trả về kèm số dòng; `dryRun = true` chỉ trả bản xem trước. CSV hỏng (ngoặc kép không đóng) → 400 `IMPORT_PARSE_ERROR`.
+- **Import** nhận JSON `{ content, delimiter?, hasHeader?, dryRun? }` (frontend đọc file rồi gửi text). Hỗ trợ TSV (Quizlet/Excel), CSV có dấu ngoặc kép, dấu `;`, và dòng `term - definition`; tự nhận dạng nếu `delimiter = auto`. Không có header thì cột theo thứ tự `term, definition, phonetic, partOfSpeech, example, exampleTrans, note, context` (`context` thêm sau nên đứng cuối); có header thì nhận cả tên tiếng Anh lẫn tiếng Việt (`từ`, `nghĩa`, `phiên âm`, `ngữ cảnh`, …). Dòng lỗi được bỏ qua và trả về kèm số dòng; `dryRun = true` chỉ trả bản xem trước. CSV hỏng (ngoặc kép không đóng) → 400 `IMPORT_PARSE_ERROR`.
 - **Danh sách thẻ** (`GET /decks/:id/cards`) kèm `progress` của **chính người gọi** cho từng thẻ (`state`, `due`, `lastReview`, `reps`, `lapses`), `null` nếu chưa học. Các endpoint thêm/sửa thẻ vẫn trả `CardDto` không có `progress`.
 - **Sửa thẻ:** gửi chuỗi rỗng cho trường tuỳ chọn (`phonetic`, `example`, `note`, …) để xoá trường đó.
 - **Từ của mọi deck** (`GET /cards`): cùng phạm vi với `GET /stats/overview`, tức deck của mình và deck đọc được đã học ít nhất một thẻ. `deckId` chỉ lọc trong phạm vi đó, nên deck đọc được mà chưa học cho danh sách rỗng; deck không đọc được → 404 `DECK_NOT_FOUND`. `q` tìm trong từ và nghĩa, không phân biệt hoa thường. `status`: `mastered` (như `matureCards`), `unmastered` (còn lại, gồm cả từ chưa học), `due`, `new`. `total` tính sau khi lọc; `counts` tính trên toàn phạm vi.
@@ -543,6 +546,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 **Seed lộ trình** (`npm run db:seed`, mã ở `prisma/seed/`): mỗi file `prisma/seed/paths/*.json` là một lộ trình. Thêm lộ trình là thêm file, không sửa code.
 - Hiện có bốn lộ trình: IELTS cơ bản theo chủ đề (10 deck, 200 từ), IELTS nâng cao theo chủ đề (8 deck, 160 từ), Cụm từ cho Writing Task 2 (6 deck, 90 cụm), Speaking hằng ngày (6 deck, 90 cụm). Phiên âm theo giọng Anh-Anh. Một từ chỉ nằm ở một lộ trình IELTS.
 - ID của lộ trình, deck và thẻ suy ra từ `slug`, `key` của deck và từ, nên chạy lại chỉ cập nhật đúng dòng cũ, không tạo trùng và không mất tiến độ. Đừng đổi `slug` hay `key` sau khi đã seed.
+- Mỗi thẻ có thể có `"context"` (tùy chọn): câu ngữ cảnh tiếng Việt chèn nguyên từ tiếng Anh. Nếu có thì phải chứa từ đó.
 - Sửa chính tả của một từ: đổi `term` và thêm `"key": "<từ cũ>"` để giữ tiến độ của thẻ đó.
 - Bỏ một từ khỏi file: thẻ bị xoá nếu chưa ai học, còn không thì giữ lại ở cuối deck. Bỏ một deck: deck rời lộ trình nhưng không bị xoá.
 - `prisma/seed/content-check.spec.ts` (chạy cùng `npm test`) chặn thiếu trường, trùng từ, trùng nghĩa, trùng ví dụ trong một lộ trình, và ví dụ không chứa từ.
@@ -553,7 +557,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/study/queue?deckId=&pathId=&limit=` | Thẻ cần học hôm nay (ôn + mới) |
-| POST | `/study/sessions` | Bắt đầu phiên học `{deckId? \| pathId?, pool?, mode}` hoặc `{replayOf, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
+| POST | `/study/sessions` | Bắt đầu phiên học `{deckId? \| pathId?, pool?, mode, limit? (1–100, mặc định 20)}` hoặc `{replayOf, mode}` → trả câu hỏi đã sinh (vd 4 phương án trắc nghiệm) |
 | GET | `/study/sessions?limit=` | Lịch sử luyện tập: các phiên đã hoàn thành (limit 1–50, mặc định 20) |
 | POST | `/study/sessions/:id/complete` | Hoàn thành phiên, nhận coin |
 | POST | `/study/answers` | Gửi câu trả lời `{cardId, mode, sessionId?, rating? , answer?, durationMs}` → kết quả đúng/sai + lịch ôn mới |
@@ -655,7 +659,7 @@ Access token JWT sống 15 phút; refresh token sống 30 ngày, lưu dạng has
 **Đã hiện thực** (`src/ai/`), hiện chỉ có tạo từ:
 - `AiProvider` là lớp trừu tượng có `generateWords`. `AnthropicAiProvider` gọi Claude, `FakeAiProvider` trả từ mẫu cho test và khi dev (`AI_PROVIDER=fake`, bị bỏ qua ở production). Không có key → `UnconfiguredAiProvider`, phần còn lại của app chạy bình thường. Đổi nhà cung cấp: thêm một lớp và chọn nó trong `AiModule`.
 - Văn bản người dùng dán vào chỉ được gửi dưới dạng dữ liệu JSON trong tin nhắn `user`, model không có tool nào. System prompt yêu cầu không làm theo chỉ dẫn nằm trong văn bản.
-- Output theo JSON schema, rồi `cleanWords` kiểm tra lại bằng zod: bỏ từ thiếu hoặc quá dài, từ trùng, từ ngoài danh sách đã chọn.
+- Output theo JSON schema, rồi `cleanWords` kiểm tra lại bằng zod: bỏ từ thiếu hoặc quá dài, từ trùng, từ ngoài danh sách đã chọn. AI viết thêm `context` (câu tiếng Việt chèn nguyên term); câu không chứa term thì bỏ.
 - Chi phí mỗi lần gọi bị chặn bởi `AI_MAX_OUTPUT_TOKENS` (tính cả phần model suy nghĩ) và `AI_TIMEOUT_SECONDS` (tính cả lần thử lại). Log chỉ ghi số token và lý do dừng, không ghi nội dung.
 - `AI_MODEL` phải là model Claude hỗ trợ structured outputs và `effort`.
 

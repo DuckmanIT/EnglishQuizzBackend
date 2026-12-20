@@ -7,6 +7,7 @@ const WORD = {
   phonetic: '/ˈrɪvə/',
   partOfSpeech: 'noun',
   definition: 'con sông',
+  context: 'Con river này rất rộng.',
   example: 'The river is wide.',
   exampleTrans: 'Con sông rộng.',
   sourceWord: null,

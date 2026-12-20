@@ -48,6 +48,7 @@ export const MAX_IMPORT_ROWS = 2000;
 const OPTIONAL_FIELDS = [
   'phonetic',
   'partOfSpeech',
+  'context',
   'example',
   'exampleTrans',
   'note',
@@ -359,6 +360,7 @@ export function toCardDto(card: Card): CardDto {
     definition: card.definition,
     phonetic: card.phonetic,
     partOfSpeech: card.partOfSpeech,
+    context: card.context,
     example: card.example,
     exampleTrans: card.exampleTrans,
     note: card.note,

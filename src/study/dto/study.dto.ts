@@ -49,6 +49,8 @@ export class StudyQueueQueryDto {
   limit: number = 20;
 }
 
+export const MAX_SESSION_LIMIT = 100;
+
 export const STUDY_POOLS = ['QUEUE', 'ALL'] as const;
 export type StudyPool = (typeof STUDY_POOLS)[number];
 
@@ -96,11 +98,17 @@ export class CreateSessionDto {
   replayOf?: string;
 
   // No initializer: the service has to know whether it was sent.
-  @ApiPropertyOptional({ minimum: 1, maximum: 50, default: 20 })
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: MAX_SESSION_LIMIT,
+    default: 20,
+    description:
+      'Most questions in the session. For every word of a deck, send pool ALL and a limit of at least its card count',
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(50)
+  @Max(MAX_SESSION_LIMIT)
   limit?: number;
 }
 
@@ -261,6 +269,12 @@ export class PromptDto {
   speakText?: string;
 
   @ApiPropertyOptional({
+    description:
+      "The card's context sentence (Vietnamese with the term in English); only when the prompt is the term",
+  })
+  context?: string;
+
+  @ApiPropertyOptional({
     description: 'Language of speakText / audio',
     example: 'en',
   })
@@ -343,6 +357,28 @@ export class SessionQuestionDto {
   maxHints?: number;
 }
 
+export class LeftOutDto {
+  @ApiProperty({
+    description:
+      'Words in scope that fit the mode but are not in this session: notDue + dailyNewLimit + sessionLimit',
+  })
+  total: number;
+
+  @ApiProperty({
+    description: 'Studied words not due for review yet (pool QUEUE only)',
+  })
+  notDue: number;
+
+  @ApiProperty({
+    description:
+      'New words held back because the daily new-word allowance is used up (pool QUEUE only)',
+  })
+  dailyNewLimit: number;
+
+  @ApiProperty({ description: 'Words cut by the session limit' })
+  sessionLimit: number;
+}
+
 export class StudySessionDto {
   @ApiProperty({
     type: String,
@@ -371,6 +407,14 @@ export class StudySessionDto {
       'MATCH only: every definition of the session, shuffled, to pair with the prompts',
   })
   matchChoices?: string[];
+
+  @ApiProperty({
+    type: LeftOutDto,
+    nullable: true,
+    description:
+      'Words of the scope left out of this session, and why; null for a replay. Words in scope = questions.length + leftOut.total',
+  })
+  leftOut: LeftOutDto | null;
 }
 
 export class CompleteSessionOptionsDto {
@@ -541,6 +585,12 @@ export class AnswerResultDto {
     description: 'Days until the next review (0 while still learning)',
   })
   scheduledDays: number;
+
+  @ApiProperty({
+    type: CardDto,
+    description: 'The whole card, to show every side of it after answering',
+  })
+  card: CardDto;
 }
 
 export class DeckSummaryDto {

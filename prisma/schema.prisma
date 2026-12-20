@@ -271,6 +271,7 @@ model Card {
   definition   String
   phonetic     String? // IPA / pinyin / romaji
   partOfSpeech String?
+  context      String? // a Vietnamese sentence with the English term in it, shown on the front
   example      String?
   exampleTrans String?
   note         String? // the owner's free-text note

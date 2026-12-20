@@ -187,6 +187,132 @@ describe('Study (e2e)', () => {
     });
   });
 
+  describe('words left out of a session', () => {
+    const many = Array.from({ length: 23 }, (_, i) => `word${i}`);
+
+    it('a 23-word deck: 20 by default (daily new limit), all 23 with pool ALL', async () => {
+      const deck = await deckWith(alice.userId, many);
+      const queue = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'TYPE_ANSWER',
+      }).expect(200);
+      expect(queue.body.questions).toHaveLength(20);
+      expect(queue.body.leftOut).toEqual({
+        total: 3,
+        notDue: 0,
+        dailyNewLimit: 3,
+        sessionLimit: 0,
+      });
+
+      const all = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'TYPE_ANSWER',
+        pool: 'ALL',
+        limit: 100,
+      }).expect(200);
+      expect(all.body.questions).toHaveLength(23);
+      expect(all.body.leftOut).toEqual({
+        total: 0,
+        notDue: 0,
+        dailyNewLimit: 0,
+        sessionLimit: 0,
+      });
+
+      const cut = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'FLIP',
+        pool: 'ALL',
+        limit: 10,
+      }).expect(200);
+      expect(cut.body.leftOut).toMatchObject({ total: 13, sessionLimit: 13 });
+
+      await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'FLIP',
+        limit: 101,
+      }).expect(400);
+    });
+
+    it('splits the reasons: not due, daily new limit, session limit', async () => {
+      const deck = await deckWith(alice.userId); // cat dog bird fish horse
+      const [cat, dog] = deck.cards;
+      await progress(cat.id, -DAY);
+      await progress(dog.id, DAY);
+      await t.prisma.user.update({
+        where: { id: alice.userId },
+        data: { dailyNewLimit: 1 },
+      });
+
+      const res = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'MULTIPLE_CHOICE',
+        limit: 1,
+      }).expect(200);
+      expect(res.body.questions.map((q: Question) => q.cardId)).toEqual([
+        cat.id,
+      ]);
+      // bird, fish, horse are new: 1 allowed today but no room left, 2 over the allowance.
+      expect(res.body.leftOut).toEqual({
+        total: 4,
+        notDue: 1,
+        dailyNewLimit: 2,
+        sessionLimit: 1,
+      });
+    });
+
+    it('has no leftOut for a replay', async () => {
+      const deck = await deckWith(alice.userId);
+      const first = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'FLIP',
+      }).expect(200);
+      const replay = await session(alice.auth, {
+        replayOf: first.body.id,
+        mode: 'FLIP',
+      }).expect(200);
+      expect(replay.body.leftOut).toBeNull();
+    });
+  });
+
+  describe('context sentence', () => {
+    it('is shown with the term, never with the definition, and comes back with the answer', async () => {
+      const context = 'Khi handle cái hộp này, hãy nhẹ tay.';
+      const deck = await deckWith(alice.userId, ['handle']);
+      await t.prisma.card.updateMany({
+        where: { deckId: deck.id },
+        data: { context },
+      });
+
+      const choice = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'MULTIPLE_CHOICE',
+      }).expect(200);
+      expect(choice.body.questions[0].prompt).toMatchObject({
+        text: 'handle',
+        context,
+      });
+
+      const typed = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'TYPE_ANSWER',
+      }).expect(200);
+      const q = typed.body.questions[0];
+      expect(q.prompt.context).toBeUndefined();
+      expect(q.card).toBeUndefined();
+
+      const result = await answer(alice.auth, {
+        cardId: q.cardId,
+        sessionId: typed.body.id,
+        mode: 'TYPE_ANSWER',
+        answer: 'handle',
+      }).expect(200);
+      expect(result.body).toMatchObject({
+        correct: true,
+        card: { term: 'handle', definition: 'handle (vi)', context },
+      });
+    });
+  });
+
   describe('sessions and answers', () => {
     it('FLIP: returns the card with rating previews; the answer schedules the card', async () => {
       const deck = await deckWith(alice.userId);

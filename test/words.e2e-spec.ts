@@ -124,6 +124,7 @@ describe('Words across decks and card notes (e2e)', () => {
         definition: 'nghĩa one',
         phonetic: null,
         partOfSpeech: null,
+        context: null,
         example: null,
         exampleTrans: null,
         note: null,

@@ -17,7 +17,7 @@ const IRREGULAR: Record<string, string[]> = {
 /**
  * Mistakes in a path that the schema can't see. They matter for studying, not for the database:
  * two cards with the same word or the same meaning make a multiple-choice question ambiguous, and
- * an example without its word teaches nothing.
+ * an example or a context sentence without its word teaches nothing.
  */
 export function findContentProblems(path: SeedPath): string[] {
   const problems: string[] = [];
@@ -34,6 +34,9 @@ export function findContentProblems(path: SeedPath): string[] {
       }
       if (!containsTerm(card.example, card.term)) {
         problems.push(`${where}: the example does not contain the term`);
+      }
+      if (card.context && !containsTerm(card.context, card.term)) {
+        problems.push(`${where}: the context does not contain the term`);
       }
     }
   }

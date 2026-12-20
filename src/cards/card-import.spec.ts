@@ -28,6 +28,31 @@ describe('parseCardImport', () => {
     });
   });
 
+  it('reads the context sentence as the 8th positional column, after note', () => {
+    const result = parseCardImport(
+      'handle\tcầm\t\t\t\t\tghi chú\tKhi handle nó, phải nhẹ tay.',
+    );
+    expect(result.cards[0]).toEqual({
+      term: 'handle',
+      definition: 'cầm',
+      note: 'ghi chú',
+      context: 'Khi handle nó, phải nhẹ tay.',
+      line: 1,
+    });
+  });
+
+  it('maps a "Ngữ cảnh" or "context" header to the context sentence', () => {
+    for (const name of ['Ngữ cảnh', 'context', 'Context_Sentence']) {
+      const result = parseCardImport(
+        `Từ,Nghĩa,${name}\nhandle,cầm,Khi handle nó`,
+        {
+          hasHeader: true,
+        },
+      );
+      expect(result.cards[0].context).toBe('Khi handle nó');
+    }
+  });
+
   it('parses pasted "term - definition" lines', () => {
     const result = parseCardImport(
       'well-known - nổi tiếng, được biết đến\r\n\r\nhello – xin chào',

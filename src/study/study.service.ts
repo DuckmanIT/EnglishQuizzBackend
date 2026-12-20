@@ -32,6 +32,7 @@ import type {
   AnswerResultDto,
   CreateSessionDto,
   HintDto,
+  LeftOutDto,
   RequestHintDto,
   SessionQuestionDto,
   StudyQueueDto,
@@ -55,6 +56,7 @@ import {
   fitsMode,
   HINT_MODES,
   NO_RECALL_MODES,
+  queueLeftOut,
   questionModes,
   SCORED_MODES,
   SPECIAL_MODES,
@@ -72,6 +74,7 @@ interface Queue {
   entries: QueueEntry[];
   dueCount: number;
   newRemainingToday: number;
+  leftOut: LeftOutDto;
 }
 
 /** What to study: one deck, one learning path, or (neither) everything the user studies. */
@@ -85,6 +88,8 @@ interface Scope {
 interface Selection extends Scope {
   entries: QueueEntry[];
   isPractice: boolean;
+  /** null for a replay. */
+  leftOut: LeftOutDto | null;
 }
 
 const MULTIPLE_CHOICE_OPTIONS = 4;
@@ -119,10 +124,8 @@ export class StudyService {
     user: AuthUser,
     dto: CreateSessionDto,
   ): Promise<StudySessionDto> {
-    const { entries, isPractice, deckId, pathId } = await this.selectCards(
-      user,
-      dto,
-    );
+    const { entries, isPractice, deckId, pathId, leftOut } =
+      await this.selectCards(user, dto);
     const now = new Date();
     const modes = questionModes(
       dto.mode,
@@ -148,6 +151,8 @@ export class StudyService {
           phonetic: card.phonetic ?? undefined,
           audioUrl: card.audioUrl ?? undefined,
           lang: card.deck.frontLang,
+          // Never on the definition side: the sentence holds the answer.
+          context: card.context ?? undefined,
         };
         const definitionPrompt = {
           text: card.definition,
@@ -239,6 +244,7 @@ export class StudyService {
         dto.mode === 'MATCH'
           ? shuffle(entries.map(({ card }) => card.definition))
           : undefined,
+      leftOut,
     };
   }
 
@@ -329,6 +335,7 @@ export class StudyService {
       expected,
       distance: graded.distance,
       ...result,
+      card: toCardDto(card),
     };
   }
 
@@ -459,12 +466,12 @@ export class StudyService {
     const take = limit ?? DEFAULT_SESSION_LIMIT;
     const all =
       (pool ?? (SPECIAL_MODES.includes(dto.mode) ? 'ALL' : 'QUEUE')) === 'ALL';
-    const { entries } = all
+    const { entries, leftOut } = all
       ? await this.buildPracticeQueue(user, dto, take)
       : await this.buildQueue(user, dto, take);
     // Due cards stay due in the no-recall modes, so the daily coin limit must apply to them too.
     const isPractice = all || NO_RECALL_MODES.includes(dto.mode);
-    return { entries, isPractice, deckId, pathId };
+    return { entries, isPractice, deckId, pathId, leftOut };
   }
 
   /**
@@ -497,6 +504,7 @@ export class StudyService {
     return {
       entries,
       isPractice: true,
+      leftOut: null,
       deckId: session.deckId ?? undefined,
       pathId: session.pathId ?? undefined,
     };
@@ -507,8 +515,11 @@ export class StudyService {
     user: AuthUser,
     scope: Scope,
     limit: number,
-  ): Promise<{ entries: QueueEntry[] }> {
-    const { due, newCards, studied } = await this.resolveScope(user, scope);
+  ): Promise<{ entries: QueueEntry[]; leftOut: LeftOutDto }> {
+    const { due, newCards, newCount, studied } = await this.resolveScope(
+      user,
+      scope,
+    );
     const entries = await this.progressEntries({
       where: due,
       orderBy: { due: 'asc' },
@@ -532,7 +543,15 @@ export class StudyService {
       const fresh = await newCards(limit - entries.length);
       entries.push(...fresh.map((card) => ({ card, progress: null })));
     }
-    return { entries };
+    const [studiedCount, newTotal] = await Promise.all([
+      this.prisma.cardProgress.count({ where: studied }),
+      newCount(),
+    ]);
+    const left = Math.max(studiedCount + newTotal - entries.length, 0);
+    return {
+      entries,
+      leftOut: { total: left, notDue: 0, dailyNewLimit: 0, sessionLimit: left },
+    };
   }
 
   private async progressEntries(
@@ -553,22 +572,36 @@ export class StudyService {
     scope: Scope,
     limit: number,
   ): Promise<Queue> {
-    const { due, newCards } = await this.resolveScope(user, scope);
-    const [entries, dueCount, newRemainingToday] = await Promise.all([
-      this.progressEntries({
-        where: due,
-        orderBy: { due: 'asc' },
-        take: limit,
-      }),
-      this.prisma.cardProgress.count({ where: due }),
-      this.newRemainingToday(user),
-    ]);
+    const { due, newCards, newCount, studied } = await this.resolveScope(
+      user,
+      scope,
+    );
+    const [entries, dueCount, newRemainingToday, studiedCount, newTotal] =
+      await Promise.all([
+        this.progressEntries({
+          where: due,
+          orderBy: { due: 'asc' },
+          take: limit,
+        }),
+        this.prisma.cardProgress.count({ where: due }),
+        this.newRemainingToday(user),
+        this.prisma.cardProgress.count({ where: studied }),
+        newCount(),
+      ]);
     const newTake = Math.min(newRemainingToday, limit - entries.length);
     const fresh = newTake > 0 ? await newCards(newTake) : [];
     return {
       entries: [...entries, ...fresh.map((card) => ({ card, progress: null }))],
       dueCount,
       newRemainingToday,
+      leftOut: queueLeftOut({
+        dueCount,
+        dueTaken: entries.length,
+        studiedCount,
+        newTotal,
+        newTaken: fresh.length,
+        newRemainingToday,
+      }),
     };
   }
 
@@ -585,6 +618,7 @@ export class StudyService {
     studied: Prisma.CardProgressWhereInput;
     due: Prisma.CardProgressWhereInput;
     newCards: (take: number) => Promise<CardWithDeck[]>;
+    newCount: () => Promise<number>;
   }> {
     if (deckId && pathId) {
       throw new BadRequestException({
@@ -612,6 +646,15 @@ export class StudyService {
       state: { not: 'NEW' },
       card: { ...inScope, ...fits },
     };
+    const fresh: Prisma.CardWhereInput = {
+      progress: { none: { userId: user.id } },
+      ...(pathId
+        ? inScope
+        : deckId
+          ? { deckId }
+          : { deck: studiedDeck(user.id) }),
+      ...fits,
+    };
     return {
       studied,
       due: { ...studied, due: { lte: new Date() } },
@@ -619,15 +662,12 @@ export class StudyService {
         pathId
           ? this.newPathCards(user, pathId, take, fits)
           : this.prisma.card.findMany({
-              where: {
-                progress: { none: { userId: user.id } },
-                ...(deckId ? { deckId } : { deck: studiedDeck(user.id) }),
-                ...fits,
-              },
+              where: fresh,
               include: { deck: true },
               orderBy: [{ deck: { createdAt: 'asc' } }, { position: 'asc' }],
               take,
             }),
+      newCount: () => this.prisma.card.count({ where: fresh }),
     };
   }
 

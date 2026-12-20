@@ -452,6 +452,57 @@ describe('Decks & cards (e2e)', () => {
       });
     });
 
+    it('carries the context sentence through create, update, export, import and clone', async () => {
+      const context =
+        'Bức tượng rất dễ vỡ. Khi handle nó, bạn phải dùng cả hai tay.';
+      const deck = await createDeck(alice.auth);
+      const created = await http()
+        .post(`/api/v1/decks/${deck.id}/cards`)
+        .set('Authorization', alice.auth)
+        .send({ cards: [{ term: 'handle', definition: 'cầm', context }] })
+        .expect(201);
+      expect(created.body[0].context).toBe(context);
+
+      const csv = await http()
+        .get(`/api/v1/decks/${deck.id}/export`)
+        .set('Authorization', alice.auth)
+        .expect(200);
+      expect(csv.text).toContain(',note,context\r\n');
+      expect(csv.text).toContain(context);
+
+      const copy = await createDeck(alice.auth);
+      await http()
+        .post(`/api/v1/decks/${copy.id}/cards/import`)
+        .set('Authorization', alice.auth)
+        .send({ content: csv.text, hasHeader: true })
+        .expect(200);
+      const cloned = await http()
+        .post(`/api/v1/decks/${copy.id}/clone`)
+        .set('Authorization', alice.auth)
+        .expect(201);
+      const [card] = (
+        await http()
+          .get(`/api/v1/decks/${cloned.body.id}/cards`)
+          .set('Authorization', alice.auth)
+          .expect(200)
+      ).body.items;
+      expect(card).toMatchObject({ term: 'handle', context });
+
+      await http()
+        .post(`/api/v1/decks/${deck.id}/cards`)
+        .set('Authorization', alice.auth)
+        .send({
+          cards: [{ term: 'x', definition: 'y', context: 'z'.repeat(501) }],
+        })
+        .expect(400);
+      const cleared = await http()
+        .patch(`/api/v1/cards/${created.body[0].id}`)
+        .set('Authorization', alice.auth)
+        .send({ context: '' })
+        .expect(200);
+      expect(cleared.body.context).toBeNull();
+    });
+
     it('rejects invalid cards', async () => {
       const deck = await createDeck(alice.auth);
       for (const cards of [

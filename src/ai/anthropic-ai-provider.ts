@@ -27,6 +27,7 @@ const outputSchema = z.object({
       phonetic: z.string().nullable(),
       partOfSpeech: z.enum(PARTS_OF_SPEECH).nullable(),
       definition: z.string(),
+      context: z.string().nullable(),
       example: z.string().nullable(),
       exampleTrans: z.string().nullable(),
       sourceWord: z.string().nullable(),
@@ -54,6 +55,7 @@ Each entry:
 - phonetic: British IPA between slashes, or null if you are not sure.
 - partOfSpeech: how the term is used here.
 - definition: the meaning in Vietnamese, short, with correct diacritics.
+- context: one natural Vietnamese sentence (or two short ones) of at most 30 words that you write yourself, with the term itself left in English exactly as written in "term", used in the meaning of the definition, so that the learner can guess its meaning from the Vietnamese around it. Example for "handle": "Bức tượng rất dễ vỡ. Khi handle nó, bạn phải dùng cả hai tay và thật nhẹ nhàng." Null if you cannot write a good one.
 - example: one natural English sentence of at most 20 words that you write yourself and that contains the term. Do not copy it from the passage or from a dictionary.
 - exampleTrans: a natural Vietnamese translation of the example.`;
 
