@@ -301,6 +301,15 @@ describe('Study (e2e)', () => {
       expect(q.prompt.context).toBeUndefined();
       expect(q.card).toBeUndefined();
 
+      const dictation = await session(alice.auth, {
+        deckId: deck.id,
+        mode: 'DICTATION',
+      }).expect(200);
+      expect(dictation.body.questions[0].prompt).toMatchObject({
+        text: 'handle (vi)',
+        context,
+      });
+
       const result = await answer(alice.auth, {
         cardId: q.cardId,
         sessionId: typed.body.id,
