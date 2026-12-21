@@ -386,6 +386,8 @@ export class StudyService {
             audioUrl: card.audioUrl ?? undefined,
             speakText: card.audioUrl ? undefined : card.term,
             lang: card.deck.frontLang,
+            // Holds the answer in English: the frontend blanks the term out.
+            context: card.context ?? undefined,
           },
           answerLength: [...term].length,
           pattern: letterHint(term),

@@ -416,7 +416,8 @@ export class PromptDto {
 
   @ApiPropertyOptional({
     description:
-      "The card's context sentence (Vietnamese with the term in English); only when the prompt is the term",
+      "The card's context sentence (Vietnamese with the term in English); only when the prompt is the term, " +
+      'and in DICTATION, where it holds the answer: blank the term out before showing it',
   })
   context?: string;
 
