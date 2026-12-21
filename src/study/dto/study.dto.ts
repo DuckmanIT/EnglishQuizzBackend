@@ -516,6 +516,33 @@ export class SessionQuestionDto {
   })
   patternReverse?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'TYPE_ANSWER / DICTATION / TRANSLATE only: random salt of this question for prefixHashes',
+  })
+  prefixSalt?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'TYPE_ANSWER / DICTATION / TRANSLATE only: sorted hashes of every prefix of every accepted answer (the English word, or the English sentence in TRANSLATE), to tell the learner while typing whether they are on the right track. Each is the first 8 hex characters of SHA-256 of "<prefixSalt>:<prefix>", where the prefix is the text without tone marks (đ → d), in lower case, without punctuation, with single spaces and no leading space, 1 to prefixCap characters long',
+  })
+  prefixHashes?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'TYPE_ANSWER / TRANSLATE only: the same as prefixHashes for EN_VI (the Vietnamese meanings, or the translated sentence)',
+  })
+  prefixHashesReverse?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'With prefixHashes: the longest prefix hashed; a longer text is on track while its first prefixCap characters are',
+    example: 40,
+  })
+  prefixCap?: number;
+
   @ApiProperty({ type: String, nullable: true })
   partOfSpeech: string | null;
 

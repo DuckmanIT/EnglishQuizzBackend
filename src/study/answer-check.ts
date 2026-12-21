@@ -221,6 +221,23 @@ export function gradeVietnamese(
 ): GradedAnswer {
   const a = normalizeLoose(answer);
   const whole = normalizeLoose(definition);
+  const candidates = vietnameseAnswers(definition);
+  const plain = stripDiacritics(a);
+  const correct =
+    a.length > 0 &&
+    candidates.some(
+      (candidate) => candidate === a || stripDiacritics(candidate) === plain,
+    );
+  return {
+    correct,
+    rating: correct ? 'GOOD' : 'AGAIN',
+    distance: correct ? 0 : levenshtein(a, whole),
+  };
+}
+
+/** The Vietnamese answers gradeVietnamese accepts for a definition, before tone marks are dropped. */
+export function vietnameseAnswers(definition: string): string[] {
+  const whole = normalizeLoose(definition);
   const candidates = new Set<string>([
     whole,
     normalizeLoose(withoutParentheses(definition)),
@@ -231,17 +248,7 @@ export function gradeVietnamese(
     candidates.add(normalizeLoose(withoutParentheses(meaning)));
   }
   candidates.delete('');
-  const plain = stripDiacritics(a);
-  const correct =
-    a.length > 0 &&
-    [...candidates].some(
-      (candidate) => candidate === a || stripDiacritics(candidate) === plain,
-    );
-  return {
-    correct,
-    rating: correct ? 'GOOD' : 'AGAIN',
-    distance: correct ? 0 : levenshtein(a, whole),
-  };
+  return [...candidates];
 }
 
 /** NFKC, lower case, no punctuation, single spaces; English also loses its accents. */
