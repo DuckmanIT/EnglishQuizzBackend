@@ -29,11 +29,13 @@ import {
   gradeSpoken,
   gradeTyped,
   gradeVietnamese,
+  vietnameseAnswers,
   maskExample,
   normalizeAnswer,
   stripPosTag,
   type GradedAnswer,
 } from './answer-check.js';
+import { newPrefixSalt, PREFIX_CAP, prefixHashes } from './prefix-hashes.js';
 import { startOfDayInTimeZone } from './day.js';
 import { readableDeck, studiedDeck } from './deck-scope.js';
 import type {
@@ -325,6 +327,16 @@ export class StudyService {
       // Never on the definition side: the sentence holds the answer.
       context: card.context ?? undefined,
     };
+    // Typed answers: what is typed can be checked as a prefix, without the answer itself.
+    const prefixes = (answers: string[], reverse?: string[]) => {
+      const salt = newPrefixSalt();
+      return {
+        prefixSalt: salt,
+        prefixCap: PREFIX_CAP,
+        prefixHashes: prefixHashes(answers, salt),
+        ...(reverse && { prefixHashesReverse: prefixHashes(reverse, salt) }),
+      };
+    };
     const definitionPrompt: PromptDto = {
       text: card.definition,
       imageUrl: card.imageUrl ?? undefined,
@@ -355,6 +367,7 @@ export class StudyService {
           maxHints: typedHints(term),
           promptReverse: termPrompt,
           patternReverse: letterHint(meaning),
+          ...prefixes([term], vietnameseAnswers(card.definition)),
         };
       }
       case 'RHYTHM_TYPE':
@@ -376,6 +389,7 @@ export class StudyService {
           maxHints: Math.min(TYPED_HINTS, sentenceWordCount(example)),
           promptReverse: { text: example, lang: card.deck.frontLang },
           patternReverse: starPattern(card.exampleTrans ?? ''),
+          ...prefixes([example], [card.exampleTrans ?? '']),
         };
       }
       case 'DICTATION':
@@ -392,6 +406,7 @@ export class StudyService {
           answerLength: [...term].length,
           pattern: letterHint(term),
           maxHints: typedHints(term),
+          ...prefixes([term]),
         };
     }
   }

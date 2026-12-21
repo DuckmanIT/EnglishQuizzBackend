@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { hashPrefix } from '../src/study/prefix-hashes.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 import {
   createTestApp,
@@ -20,6 +21,9 @@ interface Question {
   pattern?: string;
   keyword?: string;
   maxHints?: number;
+  prefixSalt?: string;
+  prefixHashes?: string[];
+  prefixHashesReverse?: string[];
 }
 
 describe('Games, translation and pronunciation (e2e)', () => {
@@ -169,12 +173,26 @@ describe('Games, translation and pronunciation (e2e)', () => {
           pattern: '*** ***** ** **** **** ****.',
           promptReverse: { text: 'The river is very deep here.', lang: 'en' },
           patternReverse: '**** * *** *** ***.',
+          prefixSalt: expect.any(String),
+          prefixCap: 40,
+          prefixHashes: expect.any(Array),
+          prefixHashesReverse: expect.any(Array),
           partOfSpeech: null,
           exampleMasked: 'The _____ is very deep here.',
           exampleTrans: 'Sông ở đây rất sâu.',
           srsLevel: null,
         },
       ]);
+      // What is typed can be checked as a prefix, in either direction, never the whole text.
+      const [question] = questions;
+      const salt = question.prefixSalt!;
+      expect(question.prefixHashes).toContain(hashPrefix(salt, 'the river'));
+      expect(question.prefixHashes).not.toContain(
+        hashPrefix(salt, 'the rover'),
+      );
+      expect(question.prefixHashesReverse).toContain(
+        hashPrefix(salt, 'song o day'),
+      );
 
       const { id: plain } = await deckWith([{ term: 'x' }]);
       const none = await start({ deckId: plain, mode: 'TRANSLATE' });

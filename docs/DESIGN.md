@@ -523,6 +523,10 @@ model UsageCounter {           // đếm quota AI theo ngày/tháng
 - **Chấm gõ** (`src/study/answer-check.ts`), không cho sai chính tả:
   - **Tiếng Anh:** không phân biệt hoa thường, bỏ khoảng trắng thừa, bỏ đuôi từ loại như "(n)".
   - **Tiếng Việt:** không phân biệt hoa thường. Nghĩa được tách theo `,` `;` `/`, đúng một nghĩa là đúng. Bỏ ngoặc và dấu câu. Gõ không dấu vẫn đúng.
+- **Đúng hướng khi đang gõ** (`src/study/prefix-hashes.ts`): câu `TYPE_ANSWER`, `DICTATION`, `TRANSLATE` có `prefixSalt` (ngẫu nhiên theo từng câu), `prefixCap` (40) và `prefixHashes` (chiều gõ tiếng Anh) / `prefixHashesReverse` (chiều gõ tiếng Việt).
+  - Mỗi hash là 8 ký tự hex đầu của SHA-256 `"<salt>:<tiền tố>"`, cho mọi tiền tố dài 1 đến 40 ký tự của mọi đáp án được chấp nhận (tiếng Việt: các nghĩa như `gradeVietnamese`). Danh sách được sắp xếp, không lộ thứ tự chữ.
+  - Chuẩn hoá (frontend làm y hệt): bỏ dấu (đ → d), chữ thường, bỏ dấu câu, gộp khoảng trắng, bỏ khoảng trắng đầu, giữ khoảng trắng cuối.
+  - Frontend băm phần đã gõ (cắt ở 40 ký tự) để báo "đang đúng hướng" hay "kiểm tra lại cách viết": không lộ gì hơn một phép so tiền tố. Không đổi cách chấm.
 - **Gợi ý** (`POST /study/hints`, `src/study/hints.ts`):
   - Tối đa 3 lần. Chế độ gõ mở chữ ở vị trí ngẫu nhiên; server nhớ vị trí trong `StudyHint.positions`. `TRANSLATE` mở cả từ kế tiếp.
   - Phiên SRS: từ ở Lv3 trở lên không có gợi ý (`maxHints = 0`, 409 `STUDY_HINT_LIMIT`).
